@@ -271,7 +271,7 @@ Window {
                 socket.reconnectAttempt = 0;
                 sendTextMessage(JSON.stringify({
                     "event": "auth",
-                    "data": {"token": window.myToken, "device": "qml"}
+                    "data": {"token": window.myToken, "device": Qt.platform.os === "windows" || Qt.platform.os === "osx" || Qt.platform.os === "linux" ? "pc" : Qt.platform.os === "android" ? "phone" : Qt.platform.os === "ios" ? "pad" : "qml"}
                 }));
             } else if (status === WebSocket.Error) {
                 console.error("❌ [Socket] 错误: " + errorString);
