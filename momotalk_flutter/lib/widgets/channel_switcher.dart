@@ -1,0 +1,104 @@
+import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
+
+class ChannelSwitcher extends StatelessWidget {
+  final String currentChannel;
+  final List<Map<String, dynamic>> channels;
+  final Function(String) onChannelChanged;
+
+  const ChannelSwitcher({
+    super.key,
+    required this.currentChannel,
+    required this.channels,
+    required this.onChannelChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 80,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          // "All" channel
+          _buildChannelItem(context, 'PUBLIC', '全部', null),
+          const SizedBox(width: 8),
+          // User channels
+          ...channels.map((ch) => Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: _buildChannelItem(
+              context,
+              ch['userId'] ?? '',
+              ch['userName'] ?? '',
+              ch['avatar'],
+            ),
+          )),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChannelItem(BuildContext context, String id, String name, String? avatar) {
+    final isSelected = currentChannel == id;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return GestureDetector(
+      onTap: () => onChannelChanged(id),
+      child: Column(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: isSelected
+                    ? (AppColors.primary(context))
+                    : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: avatar != null && avatar.isNotEmpty
+                ? CircleAvatar(
+                    radius: 23,
+                    backgroundImage: NetworkImage(avatar),
+                  )
+                : CircleAvatar(
+                    radius: 23,
+                    backgroundColor: AppColors.surfaceVariant(context),
+                    child: Text(
+                      name.isNotEmpty ? name[0] : '?',
+                      style: TextStyle(
+                        color: AppColors.onSurfaceVariant(context),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            name,
+            style: TextStyle(
+              fontSize: 11,
+              color: isSelected
+                  ? AppColors.primary(context)
+                  : AppColors.subtitle(context),
+              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+          if (isSelected)
+            Container(
+              width: 4,
+              height: 4,
+              margin: const EdgeInsets.only(top: 2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.primary(context),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

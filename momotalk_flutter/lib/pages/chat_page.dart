@@ -1,0 +1,868 @@
+import 'dart:async';
+import 'dart:convert';
+import '../theme/app_colors.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import '../models/ui_message.dart';
+import 'package:image_picker/image_picker.dart';
+
+class ChatPage extends StatefulWidget {
+  final String chatName;
+  final List<UiMessage> modelData;
+  final String chatType;
+  final String chatId;
+  final Function(String)? onSendMessage;
+  final VoidCallback? onOpenGroupManage;
+  final Function()? onTyping;
+  final String typingUserName;
+  final bool isMobile;
+  final String serverUrl;
+  final String token;
+  final void Function(String text)? onForward;
+
+  const ChatPage({
+    Key? key,
+    required this.chatName,
+    required this.modelData,
+    this.chatType = "PRIVATE",
+    this.chatId = "",
+    this.onSendMessage,
+    this.onOpenGroupManage,
+    this.onTyping,
+    this.typingUserName = '',
+    this.isMobile = false,
+    this.serverUrl = '',
+    this.token = '',
+    this.onForward,
+  }) : super(key: key);
+
+  @override
+  State<ChatPage> createState() => ChatPageState();
+}
+
+class ChatPageState extends State<ChatPage> {
+  final TextEditingController _messageController = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+  final ScrollController _scrollController = ScrollController();
+  final _picker = ImagePicker();
+  final List<String> _pendingImages = [];
+  final List<String> _pendingFiles = [];
+  String _pendingVideo = '';
+  Timer? _typingTimer;
+
+  @override
+  void dispose() {
+    _typingTimer?.cancel();
+    _messageController.dispose();
+    _focusNode.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  // 公开滚动到底部的方法
+  void scrollToBottom() {
+    _scrollToBottom();
+  }
+
+  void _onTextChanged(String text) {
+    _typingTimer?.cancel();
+    if (text.isNotEmpty) {
+      widget.onTyping?.call();
+      _typingTimer = Timer(const Duration(seconds: 3), () {});
+    }
+  }
+
+  Future<http.Response?> _apiRequest(String method, String path, {Map<String, dynamic>? body}) async {
+    try {
+      final uri = Uri.parse('${widget.serverUrl}$path');
+      final headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ${widget.token}'};
+      http.Response response;
+      if (method == 'POST') {
+        response = await http.post(uri, headers: headers, body: body != null ? jsonEncode(body) : null);
+      } else if (method == 'DELETE') {
+        response = await http.delete(uri, headers: headers);
+      } else {
+        response = await http.get(uri, headers: headers);
+      }
+      return response;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  void _showMessageMenu(UiMessage message) {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (message.body.isNotEmpty && message.files.isEmpty)
+              ListTile(
+                leading: const Icon(Icons.copy),
+                title: const Text('复制'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Clipboard.setData(ClipboardData(text: message.body));
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.forward),
+              title: const Text('转发'),
+              onTap: () {
+                Navigator.pop(ctx);
+                widget.onForward?.call(message.body);
+              },
+            ),
+            if (message.isMe && message.msgId.isNotEmpty) ...[
+              ListTile(
+                leading: const Icon(Icons.undo),
+                title: const Text('撤回'),
+                onTap: () { Navigator.pop(ctx); _revokeMessage(message.msgId); },
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit),
+                title: const Text('编辑'),
+                onTap: () { Navigator.pop(ctx); _editMessage(message); },
+              ),
+            ],
+            if (message.msgId.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.delete, color: Colors.red),
+                title: const Text('删除', style: TextStyle(color: Colors.red)),
+                onTap: () { Navigator.pop(ctx); _deleteMessage(message.msgId); },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _revokeMessage(String msgId) async {
+    final resp = await _apiRequest('POST', '/api/messages/$msgId/revoke');
+    if (resp != null && resp.statusCode == 200 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('消息已撤回')));
+    }
+  }
+
+  Future<void> _deleteMessage(String msgId) async {
+    final resp = await _apiRequest('DELETE', '/api/messages/$msgId');
+    if (resp != null && resp.statusCode == 200 && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('消息已删除')));
+    }
+  }
+
+  void _editMessage(UiMessage message) {
+    _messageController.text = message.body;
+  }
+
+  void _showImagePreview(String url) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            iconTheme: const IconThemeData(color: Colors.white),
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              child: Image.network(
+                url,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white, size: 64),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // 监听消息列表变化，自动滚动到底部
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToBottom();
+    });
+  }
+
+  @override
+  void didUpdateWidget(ChatPage oldWidget) {
+      super.didUpdateWidget(oldWidget);
+      // 当消息列表更新时，自动滚动到底部
+      if (widget.modelData.length != oldWidget.modelData.length) {
+        // 延迟滚动，确保列表完全渲染后再滚动
+        Future.delayed(const Duration(milliseconds: 100), () {
+          if (mounted) {
+            _scrollToBottom();
+          }
+        });
+      }
+  }
+
+  void _handleSend() async {
+    final text = _messageController.text.trim();
+    if (text.isEmpty && _pendingImages.isEmpty && _pendingVideo.isEmpty && _pendingFiles.isEmpty) return;
+
+    final uploadedUrls = <String>[];
+
+    // Upload images
+    for (final path in _pendingImages) {
+      try {
+        var request = http.MultipartRequest('POST', Uri.parse('${widget.serverUrl}/api/upload'));
+        request.headers['Authorization'] = 'Bearer ${widget.token}';
+        request.files.add(await http.MultipartFile.fromPath('file', path));
+        final response = await request.send();
+        if (response.statusCode == 200) {
+          final data = jsonDecode(await response.stream.bytesToString());
+          if (data['url'] != null) uploadedUrls.add(data['url']);
+        }
+      } catch (e) {}
+    }
+
+    // Upload video
+    if (_pendingVideo.isNotEmpty) {
+      try {
+        var request = http.MultipartRequest('POST', Uri.parse('${widget.serverUrl}/api/upload'));
+        request.headers['Authorization'] = 'Bearer ${widget.token}';
+        request.files.add(await http.MultipartFile.fromPath('file', _pendingVideo));
+        final response = await request.send();
+        if (response.statusCode == 200) {
+          final data = jsonDecode(await response.stream.bytesToString());
+          if (data['url'] != null) uploadedUrls.add(data['url']);
+        }
+      } catch (e) {}
+    }
+
+    // Upload files
+    for (final path in _pendingFiles) {
+      try {
+        var request = http.MultipartRequest('POST', Uri.parse('${widget.serverUrl}/api/upload'));
+        request.headers['Authorization'] = 'Bearer ${widget.token}';
+        request.files.add(await http.MultipartFile.fromPath('file', path));
+        final response = await request.send();
+        if (response.statusCode == 200) {
+          final data = jsonDecode(await response.stream.bytesToString());
+          if (data['url'] != null) uploadedUrls.add(data['url']);
+        }
+      } catch (e) {}
+    }
+
+    // Build message content
+    String content = text;
+    if (uploadedUrls.isNotEmpty) {
+      final msg = {
+        'body': text,
+        'images': uploadedUrls.where((u) => !u.contains('.mp4') && !u.contains('.mov')).toList(),
+        'video': uploadedUrls.where((u) => u.contains('.mp4') || u.contains('.mov')).firstOrNull ?? '',
+        'files': uploadedUrls.where((u) => !u.contains('.mp4') && !u.contains('.mov') && !u.contains('.jpg') && !u.contains('.png') && !u.contains('.gif')).toList(),
+      };
+      content = jsonEncode(msg);
+    }
+
+    if (content.isNotEmpty || uploadedUrls.isNotEmpty) {
+      widget.onSendMessage?.call(content);
+      _messageController.clear();
+      setState(() {
+        _pendingImages.clear();
+        _pendingFiles.clear();
+        _pendingVideo = '';
+      });
+      _focusNode.requestFocus();
+    }
+  }
+
+  void _showAttachMenu(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.photo, color: AppColors.primary(context)),
+              title: const Text('图片'),
+              onTap: () async {
+                Navigator.pop(context);
+                final images = await _picker.pickMultiImage(maxWidth: 1080, imageQuality: 85);
+                if (images.isNotEmpty) {
+                  for (final img in images) {
+                    _pendingImages.add(img.path);
+                  }
+                  setState(() {});
+                }
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.videocam, color: AppColors.primary(context)),
+              title: const Text('视频'),
+              onTap: () async {
+                Navigator.pop(context);
+                final video = await _picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(seconds: 60));
+                if (video != null) {
+                  _pendingVideo = video.path;
+                  setState(() {});
+                }
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.attach_file, color: AppColors.primary(context)),
+              title: const Text('文件'),
+              onTap: () async {
+                Navigator.pop(context);
+                final file = await _picker.pickVideo(source: ImageSource.gallery);
+                if (file != null) {
+                  _pendingFiles.add(file.path);
+                  setState(() {});
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.bg(context),
+      appBar: AppBar(
+        backgroundColor: AppColors.primary(context),
+        title: Text(
+          widget.chatName,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+        leading: widget.isMobile
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
+        actions: [
+          if (widget.chatType == "GROUP")
+            IconButton(
+              icon: const Icon(Icons.settings, color: Colors.white),
+              onPressed: widget.onOpenGroupManage,
+            ),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(
+            color: AppColors.divider(context).withOpacity(0.5),
+            height: 1,
+          ),
+        ),
+      ),
+      body: Column(
+        children: [
+          // 消息列表
+          Expanded(
+            child: ListView.builder(
+              controller: _scrollController,
+              padding: const EdgeInsets.all(15),
+              itemCount: widget.modelData.length,
+              itemBuilder: (context, index) {
+                final message = widget.modelData[index];
+                final isMe = message.isMe;
+                final senderName = message.senderName.isEmpty ? widget.chatName : message.senderName;
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    textDirection: isMe ? TextDirection.rtl : TextDirection.ltr,
+                    children: [
+                      // 头像 (仅显示对方头像)
+                      if (!isMe)
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.onSurfaceVariant(context),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: Text(
+                              senderName.isNotEmpty ? senderName[0] : "?",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 10),
+
+                      // 消息气泡
+                      Column(
+                        crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                        children: [
+                          // 回复引用显示
+                          if (message.hasReply)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isMe
+                                    ? Colors.white.withOpacity(0.2)
+                                    : AppColors.divider(context),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: isMe
+                                      ? Colors.white.withOpacity(0.3)
+                                      : AppColors.divider(context),
+                                  width: 1,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.reply,
+                                    size: 12,
+                                    color: isMe ? Colors.white70 : Colors.grey[600],
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      message.replyPreview,
+                                      style: TextStyle(
+                                        color: isMe ? Colors.white70 : Colors.grey[600],
+                                        fontSize: 12,
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          
+                          // 消息气泡主体
+                          Container(
+                            constraints: BoxConstraints(
+                              maxWidth: MediaQuery.of(context).size.width * 0.7,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isMe
+                                  ? AppColors.accent(context)
+                                  : Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              border: isMe
+                                  ? null
+                                  : Border.all(
+                                      color: AppColors.divider(context),
+                                      width: 1,
+                                    ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // 消息正文
+                                if (message.type == 'system')
+                                  Text(
+                                    message.body,
+                                    style: TextStyle(
+                                      color: AppColors.subtitle(context),
+                                      fontSize: 12,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  )
+                                else if (message.isFileMessage) ...[
+                                  ...message.files.asMap().entries.map((entry) {
+                                    final url = entry.value;
+                                    final mime = entry.key < message.mimes.length ? message.mimes[entry.key] : '';
+                                    final isImage = mime.startsWith('image/') || url.endsWith('.jpg') || url.endsWith('.png') || url.endsWith('.gif') || url.endsWith('.webp');
+                                    final displayUrl = url.startsWith('http') ? url : '${widget.serverUrl}$url';
+                                    if (isImage) {
+                                      return GestureDetector(
+                                        onTap: () => _showImagePreview(displayUrl),
+                                        child: Padding(
+                                          padding: const EdgeInsets.only(bottom: 4),
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Image.network(
+                                              displayUrl,
+                                              width: 200,
+                                              height: 200,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, __, ___) => Container(
+                                                width: 200, height: 200,
+                                                color: AppColors.surfaceVariant(context),
+                                                child: const Icon(Icons.broken_image, size: 40),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return Container(
+                                      padding: const EdgeInsets.all(8),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(Icons.insert_drive_file, size: 20),
+                                          const SizedBox(width: 6),
+                                          Flexible(child: Text(url.split('/').last, overflow: TextOverflow.ellipsis)),
+                                        ],
+                                      ),
+                                    );
+                                  }),
+                                  if (message.body.isNotEmpty)
+                                    Text(
+                                      message.body,
+                                      style: TextStyle(
+                                        color: isMe ? Colors.white : AppColors.onSurface(context),
+                                        fontSize: 14,
+                                        height: 1.2,
+                                      ),
+                                    ),
+                                ] else ...[
+                                  Text(
+                                    message.body,
+                                    style: TextStyle(
+                                      color: isMe ? Colors.white : AppColors.onSurface(context),
+                                      fontSize: 14,
+                                      height: 1.2,
+                                    ),
+                                  ),
+                                  if (message.edited)
+                                    Text(
+                                      ' (已编辑)',
+                                      style: TextStyle(
+                                        color: isMe ? Colors.white60 : AppColors.subtitle(context),
+                                        fontSize: 11,
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                    ),
+                                ],
+                                // 提及用户显示
+                                if (message.hasMentions)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Wrap(
+                                      spacing: 4,
+                                      runSpacing: 4,
+                                      children: message.mentionedUserNames.map((name) =>
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isMe
+                                                ? Colors.white.withOpacity(0.2)
+                                                : AppColors.surfaceVariant(context),
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: Text(
+                                            '@$name',
+                                            style: TextStyle(
+                                              color: isMe
+                                                  ? Colors.white
+                                                  : AppColors.accent(context),
+                                              fontSize: 11,
+                                            ),
+                                  ),
+                                ),
+                              ).toList(),
+                            ),
+                          ),
+                          // 时间 + 已读回执
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  message.time.length >= 16 ? message.time.substring(11, 16) : message.time,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: isMe ? Colors.white60 : AppColors.subtitle(context),
+                                  ),
+                                ),
+                                if (isMe && message.read)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: Icon(Icons.done_all, size: 14, color: isMe ? Colors.white70 : AppColors.primary(context)),
+                                  ),
+                                if (message.sending)
+                                  Padding(
+                                    padding: const EdgeInsets.only(left: 4),
+                                    child: SizedBox(
+                                      width: 12, height: 12,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: isMe ? Colors.white60 : AppColors.subtitle(context)),
+                                    ),
+                                  ),
+                                if (message.failed)
+                                  Icon(Icons.error, size: 14, color: AppColors.error(context)),
+                              ],
+                            ),
+                          ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+
+          // 待发送媒体预览
+          if (_pendingImages.isNotEmpty || _pendingVideo.isNotEmpty || _pendingFiles.isNotEmpty)
+            Container(
+              height: 60,
+              color: AppColors.surfaceVariant(context),
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                children: [
+                  ..._pendingImages.asMap().entries.map((entry) => Stack(
+                    children: [
+                      Container(
+                        width: 50, height: 50,
+                        margin: const EdgeInsets.only(right: 5),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          color: AppColors.surface(context),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.asset(entry.value, fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Icon(Icons.image, color: AppColors.subtitle(context)),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 0, right: 5,
+                        child: GestureDetector(
+                          onTap: () => setState(() => _pendingImages.removeAt(entry.key)),
+                          child: Container(
+                            width: 16, height: 16,
+                            decoration: BoxDecoration(color: AppColors.error(context), shape: BoxShape.circle),
+                            child: const Icon(Icons.close, size: 10, color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )),
+                  if (_pendingVideo.isNotEmpty)
+                    Stack(
+                      children: [
+                        Container(
+                          width: 50, height: 50,
+                          margin: const EdgeInsets.only(right: 5),
+                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), color: AppColors.surface(context)),
+                          child: Icon(Icons.videocam, color: AppColors.primary(context)),
+                        ),
+                        Positioned(
+                          top: 0, right: 5,
+                          child: GestureDetector(
+                            onTap: () => setState(() => _pendingVideo = ''),
+                            child: Container(
+                              width: 16, height: 16,
+                              decoration: BoxDecoration(color: AppColors.error(context), shape: BoxShape.circle),
+                              child: const Icon(Icons.close, size: 10, color: Colors.white),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ..._pendingFiles.asMap().entries.map((entry) => Stack(
+                    children: [
+                      Container(
+                        width: 50, height: 50,
+                        margin: const EdgeInsets.only(right: 5),
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), color: AppColors.surface(context)),
+                        child: Icon(Icons.insert_drive_file, color: AppColors.primary(context)),
+                      ),
+                      Positioned(
+                        top: 0, right: 5,
+                        child: GestureDetector(
+                          onTap: () => setState(() => _pendingFiles.removeAt(entry.key)),
+                          child: Container(
+                            width: 16, height: 16,
+                            decoration: BoxDecoration(color: AppColors.error(context), shape: BoxShape.circle),
+                            child: const Icon(Icons.close, size: 10, color: Colors.white),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )),
+                ],
+              ),
+            ),
+
+          // 输入栏
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.typingUserName.isNotEmpty)
+                Container(
+                  color: AppColors.surface(context),
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 4),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 12, height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.subtitle(context),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${widget.typingUserName} 正在输入...',
+                        style: TextStyle(
+                          color: AppColors.subtitle(context),
+                          fontSize: 12,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Container(
+            height: 60,
+            color: Colors.white,
+            padding: const EdgeInsets.all(10),
+            child: Row(
+              children: [
+                // + 按钮
+                GestureDetector(
+                  onTap: () => _showAttachMenu(context),
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceVariant(context),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.add, color: AppColors.primary(context), size: 20),
+                  ),
+                ),
+
+                const SizedBox(width: 8),
+
+                // 输入框
+                Expanded(
+                  child: TextField(
+                    controller: _messageController,
+                    focusNode: _focusNode,
+                    decoration: InputDecoration(
+                      hintText: "输入消息...",
+                      hintStyle: TextStyle(color: AppColors.subtitle(context)),
+                      filled: true,
+                      fillColor: AppColors.surfaceVariant(context),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide(
+                          color: AppColors.primary(context),
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                    style: TextStyle(
+                      color: AppColors.onSurface(context),
+                      fontSize: 14,
+                    ),
+                    onChanged: _onTextChanged,
+                    onSubmitted: (_) => _handleSend(),
+                  ),
+                ),
+
+                const SizedBox(width: 10),
+
+                // 发送按钮
+                Container(
+                  height: 45,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        AppColors.primary(context),
+                        AppColors.primaryDark(context),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primary(context).withOpacity(0.3),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: ElevatedButton(
+                    onPressed: _handleSend,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      foregroundColor: Colors.white,
+                      shadowColor: Colors.transparent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      '发送',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

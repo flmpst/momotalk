@@ -1,0 +1,23 @@
+# OS
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Build outputs
+*.exe
+*.o
+*.obj
+
+# Logs
+*.log
+
+# Database
+*.db
+*.db-wal
+*.db-shm

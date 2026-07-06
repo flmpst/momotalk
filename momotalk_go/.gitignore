@@ -1,0 +1,23 @@
+# Build outputs
+momotalk_server
+test_client
+*.exe
+
+# Database
+*.db
+*.db-wal
+*.db-shm
+
+# Uploads
+uploads/
+
+# Logs
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store

@@ -1,0 +1,39 @@
+# Build outputs
+build/
+linux-build/
+android-build/
+appMoMoTalk
+.qmake.stash
+appMoMoTalk_autogen/
+appmomotalk_qmltyperegistrations.cpp
+MoMoTalk/
+meta_types/
+qmltypes/
+.rcc/
+.qt/
+
+# IDE
+.vscode/
+.idea/
+*.pro.user
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Archives
+*.tar.gz
+*.tar.xz
+
+# Database
+*.db
+*.db-wal
+*.db-shm
+
+# Misc
+debug
+aqtinstall.log
+1
+boom.py

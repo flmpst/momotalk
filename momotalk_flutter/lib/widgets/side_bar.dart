@@ -1,0 +1,175 @@
+import '../theme/app_colors.dart';
+import 'package:flutter/material.dart';
+
+class SideBar extends StatelessWidget {
+  final String myUserId;
+  final String myUserName;
+  final String myFriendCode;
+  final String myAvatar;
+  final String myBio;
+  final int currentPage;
+  final Function(int)? onPageChanged;
+  final VoidCallback? onLogout;
+
+  const SideBar({
+    super.key,
+    required this.myUserId,
+    required this.myUserName,
+    required this.myFriendCode,
+    this.myAvatar = '',
+    this.myBio = '',
+    this.currentPage = 0,
+    this.onPageChanged,
+    this.onLogout,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 200,
+      color: AppColors.sidebarBg(context),
+      child: Column(
+        children: [
+          // 1. 用户信息头部
+          Container(
+            height: 160,
+            color: AppColors.sidebarHeader(context),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                // 头像
+                Container(
+                  width: 70,
+                  height: 70,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary(context),
+                    borderRadius: BorderRadius.circular(35),
+                    border: Border.all(
+                      color: Colors.white,
+                      width: 3,
+                    ),
+                  ),
+                  child: Center(
+                    child: Text(
+                      myUserName.isNotEmpty ? myUserName[0].toUpperCase() : '?',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // 用户名
+                Text(
+                  myUserName.isNotEmpty ? myUserName : '未登录',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                // 个性签名
+                SizedBox(
+                  width: 160,
+                  child: Text(
+                    myBio.isNotEmpty ? myBio : '还没有签名哦',
+                    style: TextStyle(
+                      color: AppColors.subtitle(context),
+                      fontSize: 11,
+                    ),
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 15),
+          // 2. 菜单导航区
+          Expanded(
+            child: Column(
+              children: [
+                _buildMenuButton(context, '💬', '聊天', 0),
+                _buildMenuButton(context, '📰', '动态', 1),
+                _buildMenuButton(context, '👤', '我的', 2),
+                const Spacer(), // 弹簧
+              ],
+            ),
+          ),
+          // 3. 底部退出区
+          Container(
+            height: 60,
+            color: AppColors.sidebarBg(context),
+            child: InkWell(
+              onTap: onLogout,
+              child: Row(
+                children: [
+                  SizedBox(width: 20),
+                  Text(
+                    '✕',
+                    style: TextStyle(
+                      color: AppColors.error(context),
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  SizedBox(width: 15),
+                  Text(
+                    '退出登录',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMenuButton(BuildContext context, String icon, String label, int pageIndex) {
+    return InkWell(
+      onTap: () => onPageChanged?.call(pageIndex),
+      child: Container(
+        height: 50,
+        margin: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: currentPage == pageIndex
+              ? AppColors.primary(context)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            const SizedBox(width: 15),
+            Text(
+              icon,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: currentPage == pageIndex
+                    ? FontWeight.bold
+                    : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
