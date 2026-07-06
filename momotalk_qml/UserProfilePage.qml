@@ -18,7 +18,7 @@ Rectangle {
     function loadUserInfo() {
         var xhr = new XMLHttpRequest()
         xhr.open("GET", serverUrl + "/api/users/" + userId)
-        xhr.setRequestHeader("Authorization", "Bearer " + func.authToken)
+        xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
                 try {
@@ -35,7 +35,7 @@ Rectangle {
     function loadUserPosts() {
         var xhr = new XMLHttpRequest()
         xhr.open("GET", serverUrl + "/api/timeline?channel=USER:" + userId)
-        xhr.setRequestHeader("Authorization", "Bearer " + func.authToken)
+        xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
                 try {
@@ -56,7 +56,7 @@ Rectangle {
             : serverUrl + "/api/follow"
         var xhr = new XMLHttpRequest()
         xhr.open(method, url)
-        xhr.setRequestHeader("Authorization", "Bearer " + func.authToken)
+        xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.setRequestHeader("Content-Type", "application/json")
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {
@@ -220,6 +220,7 @@ Rectangle {
                 width: parent ? parent.width - 16 : 300
                 anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
                 postId: userPosts[index].id || ""
+                postUserId: userPosts[index].userId || ""
                 userName: userPosts[index].userName || ""
                 content: userPosts[index].content || ""
                 createdAt: userPosts[index].createdAt || ""

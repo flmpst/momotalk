@@ -9,9 +9,11 @@
 #include <QHttpMultiPart>
 #include <QHttpPart>
 #include <QFile>
+#include <QFileInfo>
 #include <QMimeDatabase>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QUrl>
 
 class FileUploader : public QObject {
     Q_OBJECT
@@ -20,18 +22,13 @@ public:
         m_manager = new QNetworkAccessManager(this);
     }
 
-    ~FileUploader() override {
-        m_manager->deleteLater();
-    }
-
     Q_INVOKABLE void upload(const QString &localPath, const QString &serverUrl, const QString &token) {
-        QString filePath = localPath;
-        if (filePath.startsWith("file://"))
-            filePath = filePath.mid(7);
+        QString filePath = QUrl(localPath).toLocalFile();
+        if (filePath.isEmpty()) filePath = localPath;
 
         QFile *file = new QFile(filePath, this);
         if (!file->open(QIODevice::ReadOnly)) {
-            emit uploadFailed("无法读取文件: " + filePath);
+            emit uploadFailed("cannot read file: " + filePath);
             delete file;
             return;
         }
@@ -44,8 +41,9 @@ public:
         QMimeDatabase db;
         QString mimeType = db.mimeTypeForFile(filePath).name();
         filePart.setHeader(QNetworkRequest::ContentTypeHeader, QVariant(mimeType));
+        QString fileName = QFileInfo(filePath).fileName();
         filePart.setHeader(QNetworkRequest::ContentDispositionHeader,
-            QVariant("form-data; name=\"file\"; filename=\"" + file->fileName() + "\""));
+            QVariant("form-data; name=\"file\"; filename=\"" + fileName + "\""));
         filePart.setBodyDevice(file);
         file->setParent(multiPart);
         multiPart->append(filePart);
@@ -54,7 +52,9 @@ public:
         multiPart->setParent(reply);
 
         QPointer<FileUploader> self(this);
-        connect(reply, &QNetworkReply::finished, this, [self, reply]() {
+        QPointer<QNetworkReply> guardReply(reply);
+        connect(reply, &QNetworkReply::finished, this, [self, guardReply, reply]() {
+            if (!guardReply) return;
             reply->deleteLater();
             if (!self) return;
             if (reply->error() == QNetworkReply::NoError) {
@@ -73,6 +73,14 @@ public:
         });
     }
 
+    Q_INVOKABLE void cancel() {
+        if (m_manager) {
+            for (auto *reply : m_manager->findChildren<QNetworkReply*>()) {
+                reply->abort();
+            }
+        }
+    }
+
 signals:
     void uploadSuccess(const QString &url, const QString &mime, const QString &name);
     void uploadFailed(const QString &error);
@@ -88,31 +96,34 @@ public:
         m_manager = new QNetworkAccessManager(this);
     }
 
-    ~FileDownloader() override {
-        m_manager->deleteLater();
-    }
-
     Q_INVOKABLE void download(const QString &url, const QString &savePath) {
-        QString filePath = savePath;
-        if (filePath.startsWith("file://"))
-            filePath = filePath.mid(7);
+        QString filePath = QUrl(savePath).toLocalFile();
+        if (filePath.isEmpty()) filePath = savePath;
 
         QNetworkRequest request{QUrl{url}};
         QNetworkReply *reply = m_manager->get(request);
 
         QPointer<FileDownloader> self(this);
-        connect(reply, &QNetworkReply::finished, this, [self, reply, filePath]() {
+        QPointer<QNetworkReply> guardReply(reply);
+        QFile *file = new QFile(filePath);
+        if (!file->open(QIODevice::WriteOnly)) {
+            emit downloadFailed("cannot write file: " + filePath);
+            delete file;
+            return;
+        }
+
+        connect(reply, &QNetworkReply::readyRead, this, [reply, file]() {
+            file->write(reply->readAll());
+        });
+
+        connect(reply, &QNetworkReply::finished, this, [self, guardReply, reply, file]() {
+            if (!guardReply) return;
             reply->deleteLater();
+            file->close();
+            file->deleteLater();
             if (!self) return;
             if (reply->error() == QNetworkReply::NoError) {
-                QFile file(filePath);
-                if (file.open(QIODevice::WriteOnly)) {
-                    file.write(reply->readAll());
-                    file.close();
-                    emit self->downloadSuccess(filePath);
-                } else {
-                    emit self->downloadFailed("无法写入文件: " + filePath);
-                }
+                emit self->downloadSuccess(file->fileName());
             } else {
                 emit self->downloadFailed(reply->errorString());
             }

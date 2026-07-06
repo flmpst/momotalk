@@ -5,10 +5,9 @@ Item {
     property var window
     property var contactModel
     property var messageModel
-    property string authToken: ""
     property var socketApi: null
     property int _msgCounter: 0
-    property var _retryTimers: ({})
+
 
     Timer {
         id: retryTimer
@@ -65,6 +64,9 @@ Item {
 
         if (!exists) {
             localMessages[chatKey].push(msg);
+            if (localMessages[chatKey].length > 500) {
+                localMessages[chatKey].shift();
+            }
             // 按时间排序
             localMessages[chatKey].sort(function(a, b) {
                 return new Date(a.createdAt) - new Date(b.createdAt);
@@ -121,7 +123,8 @@ Item {
     property int ackTimeoutMs: 5000
 
     function generateClientMsgId() {
-        return Date.now() + "_" + Math.floor(Math.random() * 999999);
+        _msgCounter = (_msgCounter + 1) % 1000000;
+        return Date.now() + "_" + _msgCounter;
     }
 
     function handleAck(clientMsgId) {
@@ -867,9 +870,9 @@ Item {
     // AppFunctions.qml
     function updateProfile(data, callback) {
         var xhr = new XMLHttpRequest();
-        xhr.open("PATCH", serverUrl + "/api/auth/profile");
+        xhr.open("PATCH", window.serverUrl + "/api/auth/profile");
         xhr.setRequestHeader("Content-Type", "application/json");
-        xhr.setRequestHeader("Authorization", "Bearer " + myToken);
+        xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
 
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {

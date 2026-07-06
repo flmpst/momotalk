@@ -183,6 +183,7 @@ Rectangle {
                 PostCard {
                     width: parent.width
                     postId: posts[index].id || ""
+                    postUserId: posts[index].userId || ""
                     userName: posts[index].userName || ""
                     userAvatar: posts[index].avatar || ""
                     content: posts[index].content || ""

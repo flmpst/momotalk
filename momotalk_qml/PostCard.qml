@@ -11,6 +11,7 @@ Rectangle {
     border.width: 1
 
     property string postId: ""
+    property string postUserId: ""
     property string userName: ""
     property string userAvatar: ""
     property string content: ""
@@ -197,7 +198,7 @@ Rectangle {
                 text: "⋯"
                 font.pixelSize: 18
                 color: window.subtitleColor
-                visible: root.currentUserId === root.userName
+                visible: root.currentUserId !== "" && root.currentUserId === root.postUserId
                 MouseArea {
                     anchors.fill: parent
                     onClicked: root.deleteClicked(root.postId)

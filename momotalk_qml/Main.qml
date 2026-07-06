@@ -192,7 +192,7 @@ Window {
         window.myRole = user["role"] || "user";
 
         // 2. 协议转换：把 http://127.0.0.1:3000 变成 ws://127.0.0.1:3000
-        let targetWsUrl = url.replace("http://", "ws://").replace("https://", "wss://");
+        let targetWsUrl = url.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
         window.socketUrl = targetWsUrl;
 
         console.log("📡 目标 WebSocket 地址:", window.socketUrl);
@@ -202,9 +202,8 @@ Window {
 
         // 4. 激活 Socket
         if (socket) {
-            socket.active = false; // 先重置
-            socket.url = window.socketUrl; // 强行赋值
-            socket.active = true;
+            socket.url = window.socketUrl;
+            if (!socket.active) socket.active = true;
             console.log("🔌 WebSocket 链路启动指令已发出");
         } else {
             console.error("❌ 找不到 id 为 socket 的组件！");
@@ -231,7 +230,11 @@ Window {
         window.currentChatName = "";
         window.currentChatType = "PRIVATE";
 
-        // 3. 关闭 WebSocket
+        // 3. 停止重连
+        reconnectTimer.stop();
+        socket.reconnectAttempt = 0;
+
+        // 4. 关闭 WebSocket
         if (socket) {
             socket.active = false;
         }
@@ -290,9 +293,8 @@ Window {
             onTriggered: {
                 if (window.myToken && window.myToken !== "") {
                     console.log("🔄 [Socket] 正在重连...");
-                    socket.active = false;
                     socket.url = window.socketUrl;
-                    socket.active = true;
+                    if (!socket.active) socket.active = true;
                 }
             }
         }
@@ -485,21 +487,22 @@ Window {
                     anchors.fill: parent
                     visible: window.myUserId === ""
                     source: (window.myUserId !== "") ? "" : "ServerSelect.qml"
+                }
 
-                    onLoaded: {
-                        if (!item) return;
-                        if (source.toString().includes("ServerSelect.qml")) {
-                            item.serverConfirmed.connect((url) => {
-                                window.serverUrl = url;
-                                authLoader.source = "Login.qml";
-                            });
-                        } else if (source.toString().includes("Login.qml")) {
-                            item.goToRegister.connect(() => authLoader.source = "Register.qml");
-                            item.loginSucceeded.connect(handleLoginDone);
-                        } else if (source.toString().includes("Register.qml")) {
-                            item.backToLogin.connect(() => authLoader.source = "Login.qml");
-                            item.logicFunc = func;
-                        }
+                Connections {
+                    target: authLoader.item
+                    function onServerConfirmed(url) {
+                        window.serverUrl = url;
+                        authLoader.source = "Login.qml";
+                    }
+                    function onGoToRegister() {
+                        authLoader.source = "Register.qml";
+                    }
+                    function onLoginSucceeded(user, url) {
+                        handleLoginDone(user, url);
+                    }
+                    function onBackToLogin() {
+                        authLoader.source = "Login.qml";
                     }
                 }
 

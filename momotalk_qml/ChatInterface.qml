@@ -316,62 +316,97 @@ Page {
         xhr.send(JSON.stringify({ "path": filePath, "name": fileName }))
     }
 
+    // 上传队列：逐条处理，防止并发导致信号连接泄露
+    property var _uploadQueue: []
+    property var _uploadText: ""
+    property var _uploadUrls: []
+    property var _uploadMimes: []
+    property var _uploadNames: []
+    property int _uploadPending: 0
+    property bool _uploadConnected: false
+
+    function _connectUploadSignals() {
+        if (_uploadConnected) return
+        fileUploader.uploadSuccess.connect(_onUploadSuccess)
+        fileUploader.uploadFailed.connect(_onUploadFailed)
+        _uploadConnected = true
+    }
+
+    function _disconnectUploadSignals() {
+        if (!_uploadConnected) return
+        fileUploader.uploadSuccess.disconnect(_onUploadSuccess)
+        fileUploader.uploadFailed.disconnect(_onUploadFailed)
+        _uploadConnected = false
+    }
+
+    function _onUploadSuccess(url, mime, name) {
+        _uploadUrls.push(url)
+        _uploadMimes.push(mime || "")
+        _uploadNames.push(name || "")
+        _uploadPending--
+        if (_uploadPending <= 0) {
+            var msg = { "body": _uploadText, "files": _uploadUrls, "mimes": _uploadMimes, "names": _uploadNames }
+            chatPage.sendMessage(JSON.stringify(msg))
+            inputField.text = ""
+            pendingImages = []
+            pendingFiles = []
+            pendingVideo = ""
+            _processUploadQueue()
+        }
+    }
+
+    function _onUploadFailed(error) {
+        console.log("❌ 上传失败:", error)
+        _uploadPending--
+        if (_uploadPending <= 0) {
+            var msg = { "body": _uploadText, "files": _uploadUrls, "mimes": _uploadMimes, "names": _uploadNames }
+            chatPage.sendMessage(JSON.stringify(msg))
+            inputField.text = ""
+            pendingImages = []
+            pendingFiles = []
+            pendingVideo = ""
+            _processUploadQueue()
+        }
+    }
+
+    function _processUploadQueue() {
+        if (_uploadQueue.length === 0) {
+            _disconnectUploadSignals()
+            return
+        }
+        _connectUploadSignals()
+        var entry = _uploadQueue.shift()
+        _uploadText = entry.text
+        _uploadUrls = []
+        _uploadMimes = []
+        _uploadNames = []
+        _uploadPending = entry.images.length + entry.files.length + (entry.video !== "" ? 1 : 0)
+        for (var i = 0; i < entry.images.length; i++)
+            fileUploader.upload(entry.images[i], window.serverUrl, window.myToken)
+        for (var j = 0; j < entry.files.length; j++)
+            fileUploader.upload(entry.files[j], window.serverUrl, window.myToken)
+        if (entry.video !== "")
+            fileUploader.upload(entry.video, window.serverUrl, window.myToken)
+    }
+
     function doSend() {
         var text = inputField.text.trim()
         if (text === "" && pendingImages.length === 0 && pendingVideo === "" && pendingFiles.length === 0) return
 
-        var allUrls = []
-        var allMimes = []
-        var allNames = []
-        var pending = pendingImages.length + pendingFiles.length + (pendingVideo !== "" ? 1 : 0)
-        if (pending === 0) { chatPage.sendMessage(text); inputField.text = ""; return }
+        if (pendingImages.length === 0 && pendingFiles.length === 0 && pendingVideo === "") {
+            chatPage.sendMessage(text)
+            inputField.text = ""
+            return
+        }
 
-        // 连接 C++ FileUploader 信号
-        function onUploadSuccess(url, mime, name) {
-            fileUploader.uploadSuccess.disconnect(onUploadSuccess)
-            fileUploader.uploadFailed.disconnect(onUploadFailed)
-            allUrls.push(url)
-            allMimes.push(mime || "")
-            allNames.push(name || "")
-            pending--
-            if (pending <= 0) {
-                var msg = { "body": text, "files": allUrls, "mimes": allMimes, "names": allNames }
-                chatPage.sendMessage(JSON.stringify(msg))
-                inputField.text = ""
-                pendingImages = []
-                pendingFiles = []
-                pendingVideo = ""
-            }
-        }
-        function onUploadFailed(error) {
-            fileUploader.uploadSuccess.disconnect(onUploadSuccess)
-            fileUploader.uploadFailed.disconnect(onUploadFailed)
-            console.log("❌ 上传失败:", error)
-            pending--
-            if (pending <= 0) {
-                var msg = { "body": text, "files": allUrls }
-                chatPage.sendMessage(JSON.stringify(msg))
-                inputField.text = ""
-                pendingImages = []
-                pendingFiles = []
-                pendingVideo = ""
-            }
-        }
-        fileUploader.uploadSuccess.connect(onUploadSuccess)
-        fileUploader.uploadFailed.connect(onUploadFailed)
-
-        function startUploads() {
-            for (var i = 0; i < pendingImages.length; i++) {
-                fileUploader.upload(pendingImages[i], window.serverUrl, window.myToken)
-            }
-            for (var j = 0; j < pendingFiles.length; j++) {
-                fileUploader.upload(pendingFiles[j], window.serverUrl, window.myToken)
-            }
-            if (pendingVideo !== "") {
-                fileUploader.upload(pendingVideo, window.serverUrl, window.myToken)
-            }
-        }
-        startUploads()
+        _uploadQueue.push({
+            "text": text,
+            "images": pendingImages.slice(),
+            "files": pendingFiles.slice(),
+            "video": pendingVideo
+        })
+        if (_uploadQueue.length === 1)
+            _processUploadQueue()
     }
 
     background: Rectangle { color: window.bgColor }
