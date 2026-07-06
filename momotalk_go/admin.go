@@ -165,7 +165,7 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 func handleAdminSessions(w http.ResponseWriter, r *http.Request) {
 	hub.mu.RLock()
 	allSessions := make([]map[string]interface{}, 0)
-	for userID, sl := range hub.sessions {
+	for _, sl := range hub.sessions {
 		for _, s := range sl {
 			allSessions = append(allSessions, map[string]interface{}{
 				"id":         s.ID,
