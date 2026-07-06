@@ -18,11 +18,20 @@ func main() {
 	if s := os.Getenv("JWT_SECRET"); s != "" {
 		jwtSecret = []byte(s)
 		log.Println("[Config] JWT_SECRET loaded from environment")
+	} else if data, err := os.ReadFile(".momotalk_secret"); err == nil && len(data) > 0 {
+		jwtSecret = data
+		log.Println("[Config] JWT_SECRET loaded from .momotalk_secret")
 	} else {
 		buf := make([]byte, 32)
-		crand.Read(buf)
+		if _, err := crand.Read(buf); err != nil {
+			log.Fatalf("[Config] failed to generate JWT_SECRET: %v", err)
+		}
 		jwtSecret = []byte(hex.EncodeToString(buf))
-		log.Println("[Config] JWT_SECRET auto-generated (ephemeral)")
+		if err := os.WriteFile(".momotalk_secret", jwtSecret, 0600); err != nil {
+			log.Printf("[Config] warning: failed to persist JWT_SECRET: %v", err)
+		} else {
+			log.Println("[Config] JWT_SECRET auto-generated (persisted to .momotalk_secret)")
+		}
 	}
 
 	if o := os.Getenv("CORS_ORIGIN"); o != "" {
@@ -171,8 +180,12 @@ func main() {
 	}
 
 	srv := &http.Server{
-		Addr:    "0.0.0.0:" + port,
-		Handler: mux,
+		Addr:              "0.0.0.0:" + port,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 
 	tlsCert := os.Getenv("TLS_CERT")

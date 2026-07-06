@@ -87,7 +87,11 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 					conn.Close()
 					return
 				}
-				claims := token.Claims.(jwt.MapClaims)
+				claims, ok := token.Claims.(jwt.MapClaims)
+				if !ok {
+					conn.Close()
+					return
+				}
 				userID, _ := claims["userId"].(string)
 
 				if banned, until := isBanned(userID); banned {
@@ -95,7 +99,10 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 					if until != "" {
 						reason += " until " + until
 					}
-					session.send <- wsEvent("error", map[string]string{"reason": reason})
+					select {
+				case session.send <- wsEvent("error", map[string]string{"reason": reason}):
+				default:
+				}
 					time.Sleep(500 * time.Millisecond)
 					conn.Close()
 					return
@@ -115,16 +122,22 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				now := time.Now().UTC().Format(time.RFC3339)
 				dbExecLog("UPDATE users SET last_seen=? WHERE id=?", now, userID)
 
-				rows, _ := db.Query("SELECT id, payload FROM offline_messages WHERE receiver_id=? ORDER BY created_at ASC", userID)
-				if rows != nil {
-					for rows.Next() {
-						var id, payload string
-						rows.Scan(&id, &payload)
-						session.send <- []byte(payload)
+				func() {
+					oRows, err := db.Query("SELECT id, payload FROM offline_messages WHERE receiver_id=? ORDER BY created_at ASC", userID)
+					if err != nil {
+						return
 					}
-					rows.Close()
+					defer oRows.Close()
+					for oRows.Next() {
+						var payload string
+						oRows.Scan(new(string), &payload)
+						select {
+						case session.send <- []byte(payload):
+						default:
+						}
+					}
 					dbExecLog("DELETE FROM offline_messages WHERE receiver_id=?", userID)
-				}
+				}()
 				log.Printf("[WS] user online: %s device=%s", userID, device)
 
 			case "typing":
@@ -147,16 +160,15 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 							"readAt":         time.Now().UTC().Format(time.RFC3339),
 						}
 						if convType == "GROUP" {
-							rows, _ := db.Query("SELECT user_id FROM group_members WHERE group_id=?", convID)
-							if rows != nil {
-								for rows.Next() {
+							if rRows, err := db.Query("SELECT user_id FROM group_members WHERE group_id=?", convID); err == nil {
+								for rRows.Next() {
 									var uid string
-									rows.Scan(&uid)
+									rRows.Scan(&uid)
 									if uid != session.UserID {
 										hub.sendToUser(uid, wsEvent("read_receipt", receiptPayload))
 									}
 								}
-								rows.Close()
+								rRows.Close()
 							}
 						} else {
 							peerID := extractPeerID(convID, session.UserID)
@@ -171,7 +183,10 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				content, _ := eventdata["content"].(string)
 				if clientMsgID != "" && convID != "" && content != "" {
 					if banned, _ := isBanned(session.UserID); banned {
-						session.send <- wsEvent("error", map[string]string{"reason": "banned"})
+						select {
+						case session.send <- wsEvent("error", map[string]string{"reason": "banned"}):
+						default:
+						}
 						continue
 					}
 					var convType string
@@ -193,18 +208,17 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 						}
 
 						if convType == "GROUP" {
-							rows, _ := db.Query("SELECT user_id FROM group_members WHERE group_id=?", convID)
-							if rows != nil {
-								for rows.Next() {
+							if gRows, err := db.Query("SELECT user_id FROM group_members WHERE group_id=?", convID); err == nil {
+								for gRows.Next() {
 									var uid string
-									rows.Scan(&uid)
+									gRows.Scan(&uid)
 									if uid != session.UserID {
 										ensureConversation(uid, "GROUP", convID)
 										updateConversation(convID, uid, content, now, true)
 										hub.sendToUser(uid, wsEvent("new_message", msgPayload))
 									}
 								}
-								rows.Close()
+								gRows.Close()
 							}
 						} else {
 							peerID := extractPeerID(convID, session.UserID)
@@ -217,11 +231,14 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 							}
 						}
 
-						session.send <- wsEvent("message_ack", map[string]interface{}{
+						select {
+						case session.send <- wsEvent("message_ack", map[string]interface{}{
 							"clientMsgId": clientMsgID,
 							"msgId":       msgID,
 							"createdAt":   now,
-						})
+						}):
+						default:
+						}
 					}
 				}
 			}

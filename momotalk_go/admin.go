@@ -27,6 +27,7 @@ func handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	db.QueryRow("SELECT COUNT(*) FROM posts WHERE deleted_at IS NULL").Scan(&postCount)
 	db.QueryRow("SELECT COUNT(*) FROM groups_table").Scan(&groupCount)
 	db.QueryRow("SELECT COUNT(*) FROM messages WHERE deleted_at IS NULL").Scan(&msgCount)
+	log.Printf("[Admin] stats: users=%d posts=%d groups=%d msgs=%d", userCount, postCount, groupCount, msgCount)
 
 	hub.mu.RLock()
 	onlineCount = len(hub.sessions)
@@ -122,7 +123,10 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Duration string `json:"duration"`
 		}
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
+			return
+		}
 		dur = req.Duration
 	}
 
@@ -163,16 +167,14 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 		hub.gracefulKick(s)
 	}
 
-	// 永久封禁时删除与该用户的私聊会话（临时封禁保留聊天记录）
 	if isPermanent {
-		rows, _ := db.Query("SELECT DISTINCT id FROM conversations WHERE type='PRIVATE' AND (user_id=? OR id IN (SELECT id FROM conversations WHERE user_id=? AND type='PRIVATE'))", targetID, targetID)
-		if rows != nil {
-			for rows.Next() {
+		if pRows, err := db.Query("SELECT DISTINCT id FROM conversations WHERE type='PRIVATE' AND user_id=?", targetID); err == nil {
+			for pRows.Next() {
 				var cid string
-				rows.Scan(&cid)
+				pRows.Scan(&cid)
 				db.Exec("DELETE FROM conversations WHERE id=?", cid)
 			}
-			rows.Close()
+			pRows.Close()
 		}
 	}
 

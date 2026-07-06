@@ -30,7 +30,11 @@ func authenticate(next http.HandlerFunc) http.HandlerFunc {
 			jsonError(w, 401, "INVALID_TOKEN", "token expired or invalid")
 			return
 		}
-		claims := token.Claims.(jwt.MapClaims)
+		claims, ok := token.Claims.(jwt.MapClaims)
+		if !ok {
+			jsonError(w, 401, "INVALID_TOKEN", "invalid token claims")
+			return
+		}
 		userID, _ := claims["userId"].(string)
 		ctx := context.WithValue(r.Context(), userKey, userID)
 		next(w, r.WithContext(ctx))

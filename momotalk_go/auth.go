@@ -18,7 +18,10 @@ func ensureAdminUser() {
 		return
 	}
 	var exists int
-	db.QueryRow("SELECT COUNT(*) FROM users WHERE name=?", adminUser).Scan(&exists)
+	if err := db.QueryRow("SELECT COUNT(*) FROM users WHERE name=?", adminUser).Scan(&exists); err != nil {
+		log.Printf("[Auth] failed to check admin existence: %v", err)
+		return
+	}
 	if exists > 0 {
 		log.Printf("[Auth] admin user '%s' already exists", adminUser)
 		return

@@ -12,7 +12,9 @@ import (
 
 func genID() string {
 	b := make([]byte, 16)
-	crand.Read(b)
+	if _, err := crand.Read(b); err != nil {
+		log.Fatalf("[Util] failed to generate ID: %v", err)
+	}
 	return hex.EncodeToString(b)
 }
 
@@ -102,8 +104,11 @@ func ensureConversation(userID, convType, convID string) {
 
 func getPeer(userID string) *Peer {
 	var p Peer
-	db.QueryRow("SELECT id, name, COALESCE(avatar,'') FROM users WHERE id=?", userID).
-		Scan(&p.ID, &p.Name, &p.Avatar)
+	if err := db.QueryRow("SELECT id, name, COALESCE(avatar,'') FROM users WHERE id=?", userID).
+		Scan(&p.ID, &p.Name, &p.Avatar); err != nil {
+		p.ID = userID
+		p.Name = "Unknown"
+	}
 	return &p
 }
 

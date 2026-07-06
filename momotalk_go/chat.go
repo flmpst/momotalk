@@ -23,7 +23,10 @@ func handleGetConversations(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id, convType, lastMsg, lastMsgTime, updatedAt string
 		var unread, muted, pinned, archived int
-		rows.Scan(&id, &convType, &lastMsg, &lastMsgTime, &unread, &muted, &pinned, &archived, &updatedAt)
+		if err := rows.Scan(&id, &convType, &lastMsg, &lastMsgTime, &unread, &muted, &pinned, &archived, &updatedAt); err != nil {
+			log.Printf("[Chat] scan conversation row error: %v", err)
+			continue
+		}
 		var peerID string
 		if convType == "GROUP" {
 			peerID = id
@@ -98,7 +101,7 @@ func handleGetConversation(w http.ResponseWriter, r *http.Request) {
 func handleUpdateConversation(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	convID := strings.TrimPrefix(r.URL.Path, "/api/conversations/")
-	convID = strings.TrimSuffix(convID, "")
+
 
 	var req struct {
 		Muted    *bool  `json:"muted"`
@@ -137,7 +140,10 @@ func handleUpdateConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	args = append(args, convID, userID)
-	db.Exec("UPDATE conversations SET "+strings.Join(sets, ", ")+" WHERE id=? AND user_id=?", args...)
+	if _, err := db.Exec("UPDATE conversations SET "+strings.Join(sets, ", ")+" WHERE id=? AND user_id=?", args...); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to update conversation")
+		return
+	}
 
 	hub.sendToUser(userID, wsEvent("conversation_updated", map[string]interface{}{
 		"conversationId": convID,
@@ -212,17 +218,18 @@ func handleSendMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if convType == "GROUP" {
-		rows, _ := db.Query("SELECT user_id FROM group_members WHERE group_id=?", req.ConversationID)
-		if rows != nil {
-			for rows.Next() {
-				var uid string
-				rows.Scan(&uid)
-				if uid != userID {
-					hub.sendToUser(uid, wsEvent("new_message", msgPayload))
+		go func() {
+			if gRows, err := db.Query("SELECT user_id FROM group_members WHERE group_id=?", req.ConversationID); err == nil {
+				for gRows.Next() {
+					var uid string
+					gRows.Scan(&uid)
+					if uid != userID {
+						hub.sendToUser(uid, wsEvent("new_message", msgPayload))
+					}
 				}
+				gRows.Close()
 			}
-			rows.Close()
-		}
+		}()
 	} else {
 		parts := strings.Split(req.ConversationID, "_")
 		if len(parts) == 2 {
@@ -263,10 +270,9 @@ func handleGetMessages(w http.ResponseWriter, r *http.Request) {
 
 	if lastID != "" {
 		var cursorTime string
-		db.QueryRow("SELECT created_at FROM messages WHERE id=?", lastID).Scan(&cursorTime)
-		if cursorTime != "" {
-			query += " AND m.created_at < ?"
-			args = append(args, cursorTime)
+		if err := db.QueryRow("SELECT created_at FROM messages WHERE id=?", lastID).Scan(&cursorTime); err == nil && cursorTime != "" {
+			query += " AND (m.created_at < ? OR (m.created_at = ? AND m.id < ?))"
+			args = append(args, cursorTime, cursorTime, lastID)
 		}
 	}
 	query += " ORDER BY m.created_at DESC LIMIT ?"
@@ -307,32 +313,32 @@ func handleGetMessages(w http.ResponseWriter, r *http.Request) {
 }
 
 func broadcastToConversation(convID, event string, payload map[string]interface{}) {
-	var convType string
-	err := db.QueryRow("SELECT type FROM conversations WHERE id=? LIMIT 1", convID).Scan(&convType)
-	if err != nil {
-		return
-	}
-	if convType == "GROUP" {
-		rows, _ := db.Query("SELECT user_id FROM group_members WHERE group_id=?", convID)
-		if rows != nil {
-			for rows.Next() {
-				var uid string
-				rows.Scan(&uid)
-				hub.sendToUser(uid, wsEvent(event, payload))
-			}
-			rows.Close()
+	go func() {
+		var convType string
+		err := db.QueryRow("SELECT type FROM conversations WHERE id=? LIMIT 1", convID).Scan(&convType)
+		if err != nil {
+			return
 		}
-	} else {
-		rows, _ := db.Query("SELECT user_id FROM conversations WHERE id=?", convID)
-		if rows != nil {
-			for rows.Next() {
-				var uid string
-				rows.Scan(&uid)
-				hub.sendToUser(uid, wsEvent(event, payload))
+		if convType == "GROUP" {
+			if bRows, err := db.Query("SELECT user_id FROM group_members WHERE group_id=?", convID); err == nil {
+				for bRows.Next() {
+					var uid string
+					bRows.Scan(&uid)
+					hub.sendToUser(uid, wsEvent(event, payload))
+				}
+				bRows.Close()
 			}
-			rows.Close()
+		} else {
+			if bRows, err := db.Query("SELECT user_id FROM conversations WHERE id=?", convID); err == nil {
+				for bRows.Next() {
+					var uid string
+					bRows.Scan(&uid)
+					hub.sendToUser(uid, wsEvent(event, payload))
+				}
+				bRows.Close()
+			}
 		}
-	}
+	}()
 }
 
 func handleEditMessage(w http.ResponseWriter, r *http.Request) {

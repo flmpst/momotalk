@@ -176,27 +176,32 @@ func (h *WSHub) getUserSessions(userID string) []*SessionInfo {
 
 func (h *WSHub) kickSession(sessionID string) bool {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	var target *SessionInfo
+	var targetUserID string
 	for userID, sl := range h.sessions {
 		var updated []*SessionInfo
-		kicked := false
 		for _, s := range sl {
 			if s.ID == sessionID {
-				close(s.send)
-				s.conn.Close()
-				kicked = true
+				target = s
+				targetUserID = userID
 				continue
 			}
 			updated = append(updated, s)
 		}
-		if kicked {
+		if target != nil {
 			if len(updated) == 0 {
-				delete(h.sessions, userID)
+				delete(h.sessions, targetUserID)
 			} else {
-				h.sessions[userID] = updated
+				h.sessions[targetUserID] = updated
 			}
-			return true
+			break
 		}
+	}
+	h.mu.Unlock()
+	if target != nil {
+		close(target.send)
+		target.conn.Close()
+		return true
 	}
 	return false
 }
@@ -211,6 +216,24 @@ func (h *WSHub) gracefulKick(s *SessionInfo) {
 		time.Sleep(100 * time.Millisecond)
 	default:
 	}
+
+	h.mu.Lock()
+	sl := h.sessions[s.UserID]
+	var updated []*SessionInfo
+	for _, es := range sl {
+		if es.ID == s.ID {
+			continue
+		}
+		updated = append(updated, es)
+	}
+	if len(updated) == 0 {
+		delete(h.sessions, s.UserID)
+	} else {
+		h.sessions[s.UserID] = updated
+	}
+	h.mu.Unlock()
+
+	close(s.send)
 	s.conn.Close()
 }
 
@@ -254,9 +277,22 @@ func handleSessionsKick(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 405, "METHOD_NOT_ALLOWED", "use DELETE")
 		return
 	}
+	userID := getUserID(r)
 	sessionID := strings.TrimPrefix(r.URL.Path, "/api/sessions/")
+	sessions := hub.getUserSessions(userID)
+	found := false
+	for _, s := range sessions {
+		if s.ID == sessionID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		jsonError(w, 404, "SESSION_NOT_FOUND", "session not found")
+		return
+	}
 	if hub.kickSession(sessionID) {
-		log.Printf("[Session] kicked: %s", sessionID)
+		log.Printf("[Session] kicked: %s by %s", sessionID, userID)
 		jsonResponse(w, 200, map[string]bool{"kicked": true})
 	} else {
 		jsonError(w, 404, "SESSION_NOT_FOUND", "session not found")

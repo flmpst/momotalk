@@ -24,22 +24,45 @@ func handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	groupID := genID()
 	groupCode := genGroupCode()
-	tx, _ := db.Begin()
-	tx.Exec("INSERT INTO groups_table (id, name, group_code, avatar) VALUES (?, ?, ?, ?)",
-		groupID, req.Name, groupCode, req.Avatar)
-	tx.Exec("INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'OWNER')", groupID, userID)
+	tx, err := db.Begin()
+	if err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to start transaction")
+		return
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec("INSERT INTO groups_table (id, name, group_code, avatar) VALUES (?, ?, ?, ?)",
+		groupID, req.Name, groupCode, req.Avatar); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to create group")
+		return
+	}
+	if _, err = tx.Exec("INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'OWNER')", groupID, userID); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to add owner")
+		return
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	convID := findOrCreateConversation(userID, "GROUP", groupID)
-	tx.Exec("UPDATE conversations SET last_msg_content='Group created', last_msg_time=?, updated_at=? WHERE id=? AND user_id=?", now, now, convID, userID)
+	if _, err = tx.Exec("UPDATE conversations SET last_msg_content='Group created', last_msg_time=?, updated_at=? WHERE id=? AND user_id=?", now, now, convID, userID); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to update conversation")
+		return
+	}
 	for _, mid := range req.MemberIDs {
 		if mid == userID {
 			continue
 		}
-		tx.Exec("INSERT OR IGNORE INTO group_members (group_id, user_id, role) VALUES (?, ?, 'MEMBER')", groupID, mid)
+		if _, err = tx.Exec("INSERT OR IGNORE INTO group_members (group_id, user_id, role) VALUES (?, ?, 'MEMBER')", groupID, mid); err != nil {
+			jsonError(w, 500, "INTERNAL_ERROR", "failed to add member")
+			return
+		}
 		mConvID := findOrCreateConversation(mid, "GROUP", groupID)
-		tx.Exec("UPDATE conversations SET last_msg_content='You joined the group', last_msg_time=?, updated_at=? WHERE id=? AND user_id=?", now, now, mConvID, mid)
+		if _, err = tx.Exec("UPDATE conversations SET last_msg_content='You joined the group', last_msg_time=?, updated_at=? WHERE id=? AND user_id=?", now, now, mConvID, mid); err != nil {
+			jsonError(w, 500, "INTERNAL_ERROR", "failed to update member conversation")
+			return
+		}
 	}
-	tx.Commit()
+	if err = tx.Commit(); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to commit transaction")
+		return
+	}
 	jsonResponse(w, 200, map[string]interface{}{
 		"id": groupID, "name": req.Name, "groupCode": groupCode, "avatar": req.Avatar,
 	})
@@ -102,12 +125,32 @@ func handleDestroyGroup(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 403, "NOT_OWNER", "only the owner can destroy the group")
 		return
 	}
-	tx, _ := db.Begin()
-	tx.Exec("DELETE FROM conversations WHERE id=?", req.GroupID)
-	tx.Exec("DELETE FROM messages WHERE conversation_id=?", req.GroupID)
-	tx.Exec("DELETE FROM group_members WHERE group_id=?", req.GroupID)
-	tx.Exec("DELETE FROM groups_table WHERE id=?", req.GroupID)
-	tx.Commit()
+	tx, err := db.Begin()
+	if err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to start transaction")
+		return
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec("DELETE FROM conversations WHERE id=?", req.GroupID); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to delete conversations")
+		return
+	}
+	if _, err = tx.Exec("DELETE FROM messages WHERE conversation_id=?", req.GroupID); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to delete messages")
+		return
+	}
+	if _, err = tx.Exec("DELETE FROM group_members WHERE group_id=?", req.GroupID); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to delete members")
+		return
+	}
+	if _, err = tx.Exec("DELETE FROM groups_table WHERE id=?", req.GroupID); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to delete group")
+		return
+	}
+	if err = tx.Commit(); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to commit transaction")
+		return
+	}
 	hub.broadcastAll(wsEvent("group_destroyed", map[string]interface{}{"groupId": req.GroupID}))
 	jsonResponse(w, 200, nil)
 }
@@ -162,14 +205,13 @@ func handleGetGroupMembers(w http.ResponseWriter, r *http.Request) {
 	groupID := strings.TrimPrefix(r.URL.Path, "/api/groups/")
 	groupID = strings.TrimSuffix(groupID, "/members")
 	var cnt int
-	db.QueryRow("SELECT COUNT(*) FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&cnt)
-	if cnt == 0 {
+	if err := db.QueryRow("SELECT COUNT(*) FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&cnt); err != nil || cnt == 0 {
 		jsonError(w, 403, "NOT_GROUP_MEMBER", "not a group member")
 		return
 	}
-	rows, _ := db.Query(`SELECT u.id, u.name, COALESCE(u.avatar,''), COALESCE(u.bio,''), gm.role
+	rows, err := db.Query(`SELECT u.id, u.name, COALESCE(u.avatar,''), COALESCE(u.bio,''), gm.role
 		FROM group_members gm JOIN users u ON gm.user_id = u.id WHERE gm.group_id = ?`, groupID)
-	if rows == nil {
+	if err != nil {
 		jsonResponse(w, 200, []interface{}{})
 		return
 	}
@@ -193,8 +235,7 @@ func handleChangeMemberRole(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/groups/"), "/")
 	groupID := parts[0]
 	var role string
-	db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&role)
-	if role != "OWNER" {
+	if err := db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&role); err != nil || role != "OWNER" {
 		jsonError(w, 403, "NOT_OWNER", "only the owner can change member roles")
 		return
 	}
@@ -229,8 +270,7 @@ func handleUpdateAnnouncement(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/groups/"), "/")
 	groupID := parts[0]
 	var role string
-	db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&role)
-	if role != "OWNER" && role != "ADMIN" {
+	if err := db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&role); err != nil || (role != "OWNER" && role != "ADMIN") {
 		jsonError(w, 403, "NOT_ADMIN", "insufficient permissions")
 		return
 	}

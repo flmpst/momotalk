@@ -99,8 +99,7 @@ func handleGetTimeline(w http.ResponseWriter, r *http.Request) {
 	query += whereClause
 	if lastID != "" {
 		var cursorTime string
-		db.QueryRow("SELECT created_at FROM posts WHERE id=?", lastID).Scan(&cursorTime)
-		if cursorTime != "" {
+		if err := db.QueryRow("SELECT created_at FROM posts WHERE id=?", lastID).Scan(&cursorTime); err == nil && cursorTime != "" {
 			query += " AND p.created_at < ?"
 			args = append(args, cursorTime)
 		}
@@ -151,7 +150,10 @@ func handleDeletePost(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	postID := strings.TrimPrefix(r.URL.Path, "/api/posts/")
 	var ownerID string
-	db.QueryRow("SELECT user_id FROM posts WHERE id=?", postID).Scan(&ownerID)
+	if err := db.QueryRow("SELECT user_id FROM posts WHERE id=?", postID).Scan(&ownerID); err != nil {
+		jsonError(w, 404, "POST_NOT_FOUND", "post not found")
+		return
+	}
 	if ownerID != userID {
 		jsonError(w, 403, "NOT_POST_OWNER", "can only delete your own posts")
 		return
@@ -225,19 +227,19 @@ func handlePostComments(w http.ResponseWriter, r *http.Request) {
 			CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		})
 	} else {
-		rows, _ := db.Query(`SELECT pc.id, pc.user_id, u.name, COALESCE(u.avatar,''), pc.content,
+		cRows, err := db.Query(`SELECT pc.id, pc.user_id, u.name, COALESCE(u.avatar,''), pc.content,
 			COALESCE(pc.reply_to_comment_id,''), pc.created_at
 			FROM post_comments pc JOIN users u ON pc.user_id = u.id
 			WHERE pc.post_id = ? ORDER BY pc.created_at ASC`, postID)
-		if rows == nil {
+		if err != nil {
 			jsonResponse(w, 200, []interface{}{})
 			return
 		}
-		defer rows.Close()
+		defer cRows.Close()
 		var comments []map[string]interface{}
-		for rows.Next() {
+		for cRows.Next() {
 			var id, uid, name, avatar, content, replyTo, createdAt string
-			rows.Scan(&id, &uid, &name, &avatar, &content, &replyTo, &createdAt)
+			cRows.Scan(&id, &uid, &name, &avatar, &content, &replyTo, &createdAt)
 			comments = append(comments, map[string]interface{}{
 				"id": id, "userId": uid, "userName": name, "avatar": avatar,
 				"content": content, "replyToCommentId": nullStr(replyTo), "createdAt": createdAt,
@@ -258,10 +260,10 @@ func handleGetUserPosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	targetUserID := parts[0]
-	rows, _ := db.Query(`SELECT p.id, p.user_id, u.name, COALESCE(u.avatar,''), p.content, p.images,
+	rows, err := db.Query(`SELECT p.id, p.user_id, u.name, COALESCE(u.avatar,''), p.content, p.images,
 		COALESCE(p.video,''), p.channel, p.likes_count, p.comments_count, p.created_at
 		FROM posts p JOIN users u ON p.user_id = u.id WHERE p.user_id = ? ORDER BY p.created_at DESC LIMIT 20`, targetUserID)
-	if rows == nil {
+	if err != nil {
 		jsonResponse(w, 200, []interface{}{})
 		return
 	}

@@ -87,9 +87,9 @@ func handleUnfollow(w http.ResponseWriter, r *http.Request) {
 
 func handleGetFollowing(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
-	rows, _ := db.Query(`SELECT u.id, u.name, COALESCE(u.avatar,''), COALESCE(u.bio,'')
+	rows, err := db.Query(`SELECT u.id, u.name, COALESCE(u.avatar,''), COALESCE(u.bio,'')
 		FROM follows f JOIN users u ON f.following_id = u.id WHERE f.follower_id = ?`, userID)
-	if rows == nil {
+	if err != nil {
 		jsonResponse(w, 200, []interface{}{})
 		return
 	}
@@ -182,10 +182,10 @@ func handleFriendRequestReject(w http.ResponseWriter, r *http.Request) {
 
 func handleFriendRequestList(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
-	rows, _ := db.Query(`SELECT fr.id, fr.from_user_id, u.name, COALESCE(u.avatar,''), fr.created_at
+	rows, err := db.Query(`SELECT fr.id, fr.from_user_id, u.name, COALESCE(u.avatar,''), fr.created_at
 		FROM friend_requests fr JOIN users u ON fr.from_user_id = u.id
 		WHERE fr.to_user_id = ? AND fr.status = 'pending' ORDER BY fr.created_at DESC`, userID)
-	if rows == nil {
+	if err != nil {
 		jsonResponse(w, 200, []interface{}{})
 		return
 	}

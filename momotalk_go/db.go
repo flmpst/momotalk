@@ -9,7 +9,7 @@ import (
 
 func initDB() {
 	var err error
-	db, err = sql.Open("sqlite3", "./momotalk.db?_journal_mode=WAL")
+	db, err = sql.Open("sqlite", "./momotalk.db?_journal_mode=WAL")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -172,7 +172,9 @@ func initDB() {
 		"ALTER TABLE users ADD COLUMN banned_until DATETIME",
 	}
 	for _, m := range migrations {
-		db.Exec(m)
+		if _, err := db.Exec(m); err != nil {
+			log.Printf("[DB] migration note: %v", err)
+		}
 	}
 
 	log.Println("[DB] database initialized")
