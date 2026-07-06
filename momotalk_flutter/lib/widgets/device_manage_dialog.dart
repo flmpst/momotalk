@@ -41,20 +41,36 @@ class _DeviceManageDialogState extends State<DeviceManageDialog> {
           _sessions = List<Map<String, dynamic>>.from(data);
           _loading = false;
         });
+      } else {
+        setState(() => _loading = false);
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[Device] load sessions error: $e');
       setState(() => _loading = false);
     }
   }
 
   Future<void> _kickSession(String sessionId) async {
     try {
-      await http.delete(
+      final response = await http.delete(
         Uri.parse('${widget.serverUrl}/api/sessions/$sessionId'),
         headers: {'Authorization': 'Bearer ${widget.token}'},
       );
-      _loadSessions();
-    } catch (_) {}
+      if (response.statusCode == 200) {
+        _loadSessions();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('踢出设备失败: ${response.statusCode}')),
+        );
+      }
+    } catch (e) {
+      debugPrint('[Device] kick error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('踢出设备失败: $e')),
+        );
+      }
+    }
   }
 
   @override

@@ -1,7 +1,8 @@
+import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
-class GroupManageDialog extends StatelessWidget {
+class GroupManageDialog extends StatefulWidget {
   final String groupId;
   final String groupName;
   final String groupCode;
@@ -34,9 +35,29 @@ class GroupManageDialog extends StatelessWidget {
   }) : super(key: key);
 
   @override
+  State<GroupManageDialog> createState() => _GroupManageDialogState();
+}
+
+class _GroupManageDialogState extends State<GroupManageDialog> {
+  late final TextEditingController _announcementController;
+  bool _isEditing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _announcementController = TextEditingController(text: widget.announcement);
+  }
+
+  @override
+  void dispose() {
+    _announcementController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final announcementController = TextEditingController(text: announcement);
-    final isEditingAnnouncement = ValueNotifier(false);
+    final announcementController = _announcementController;
+    final isEditing = _isEditing;
 
     return Dialog(
       shape: RoundedRectangleBorder(
@@ -49,7 +70,6 @@ class GroupManageDialog extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            // 标题
             Text(
               '群组管理',
               style: TextStyle(
@@ -60,7 +80,6 @@ class GroupManageDialog extends StatelessWidget {
             ),
             SizedBox(height: 20),
 
-            // 群组信息卡片
             Container(
               height: 160,
               decoration: BoxDecoration(
@@ -74,7 +93,6 @@ class GroupManageDialog extends StatelessWidget {
               padding: const EdgeInsets.all(15),
               child: Column(
                 children: [
-                  // 群组信息标题
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
@@ -88,10 +106,8 @@ class GroupManageDialog extends StatelessWidget {
                   ),
                   SizedBox(height: 10),
 
-                  // 群名称和邀请码
                   Row(
                     children: [
-                      // 群名称
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,7 +121,7 @@ class GroupManageDialog extends StatelessWidget {
                             ),
                             SizedBox(height: 3),
                             Text(
-                              groupName,
+                              widget.groupName,
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
@@ -116,7 +132,6 @@ class GroupManageDialog extends StatelessWidget {
                         ),
                       ),
 
-                      // 邀请码
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,7 +145,7 @@ class GroupManageDialog extends StatelessWidget {
                             ),
                             SizedBox(height: 3),
                             Text(
-                              groupCode,
+                              widget.groupCode,
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
@@ -141,11 +156,12 @@ class GroupManageDialog extends StatelessWidget {
                         ),
                       ),
 
-                      // 复制按钮
                       GestureDetector(
                         onTap: () {
-                          // 复制邀请码逻辑
-                          print('复制邀请码: $groupCode');
+                          Clipboard.setData(ClipboardData(text: widget.groupCode));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('邀请码已复制')),
+                          );
                         },
                         child: Container(
                           width: 35,
@@ -170,139 +186,132 @@ class GroupManageDialog extends StatelessWidget {
                   ),
                   SizedBox(height: 15),
 
-              // 群公告区域
-              ValueListenableBuilder<bool>(
-                valueListenable: isEditingAnnouncement,
-                builder: (context, editing, child) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            '群公告',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppColors.subtitle(context),
-                            ),
-                          ),
-                          if (isAdmin && !editing)
-                            GestureDetector(
-                              onTap: () {
-                                isEditingAnnouncement.value = true;
-                              },
-                              child: Padding(
-                                padding: EdgeInsets.only(left: 5),
-                                child: Text(
-                                  '✏️',
-                                  style: TextStyle(fontSize: 11),
-                                ),
-                              ),
-                            ),
-                        ],
+                      Text(
+                        '群公告',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.subtitle(context),
+                        ),
                       ),
-                      SizedBox(height: 3),
-
-                      if (!editing)
-                        Text(
-                          announcement.isEmpty ? '暂无公告' : announcement,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.onSurfaceVariant(context),
+                      if (widget.isAdmin && !isEditing)
+                        GestureDetector(
+                          onTap: () {
+                            setState(() => _isEditing = true);
+                          },
+                          child: Padding(
+                            padding: EdgeInsets.only(left: 5),
+                            child: Text(
+                              '✏️',
+                              style: TextStyle(fontSize: 11),
+                            ),
                           ),
                         ),
+                    ],
+                  ),
+                  SizedBox(height: 3),
 
-                      if (editing)
-                        Column(
+                  if (!isEditing)
+                    Text(
+                      widget.announcement.isEmpty ? '暂无公告' : widget.announcement,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.onSurfaceVariant(context),
+                      ),
+                    ),
+
+                  if (isEditing)
+                    Column(
+                      children: [
+                        TextField(
+                          controller: announcementController,
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            hintText: '输入群公告...',
+                            hintStyle: TextStyle(
+                              color: AppColors.subtitle(context),
+                            ),
+                            filled: true,
+                            fillColor: AppColors.surface(context),
+                            contentPadding: const EdgeInsets.all(10),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(6),
+                              borderSide: BorderSide(
+                                color: AppColors.divider(context),
+                                width: 1,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(6),
+                              borderSide: BorderSide(
+                                color: AppColors.primary(context),
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: 5),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            TextField(
-                              controller: announcementController,
-                              maxLines: 2,
-                              decoration: InputDecoration(
-                                hintText: '输入群公告...',
-                                hintStyle: TextStyle(
-                                  color: AppColors.subtitle(context),
-                                ),
-                                filled: true,
-                                fillColor: AppColors.surface(context),
-                                contentPadding: const EdgeInsets.all(10),
-                                border: OutlineInputBorder(
+                            TextButton(
+                              onPressed: () {
+                                announcementController.text = widget.announcement;
+                                setState(() => _isEditing = false);
+                              },
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(50, 24),
+                                backgroundColor: AppColors.surfaceVariant(context),
+                                shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(6),
-                                  borderSide: BorderSide(
-                                    color: AppColors.divider(context),
-                                    width: 1,
-                                  ),
                                 ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(6),
-                                  borderSide: BorderSide(
-                                    color: AppColors.primary(context),
-                                    width: 2,
-                                  ),
+                              ),
+                              child: Text(
+                                '取消',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.onSurfaceVariant(context),
                                 ),
                               ),
                             ),
-                            SizedBox(height: 5),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                TextButton(
-                                  onPressed: () {
-                                    announcementController.text = announcement;
-                                    isEditingAnnouncement.value = false;
-                                  },
-                                  style: TextButton.styleFrom(
-                                    minimumSize: const Size(50, 24),
-                                    backgroundColor: AppColors.surfaceVariant(context),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '取消',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: AppColors.onSurfaceVariant(context),
-                                    ),
-                                  ),
+                            SizedBox(width: 5),
+                            TextButton(
+                              onPressed: () {
+                                final newAnnouncement =
+                                    announcementController.text.trim();
+                                widget.onUpdateAnnouncement(newAnnouncement);
+                                setState(() => _isEditing = false);
+                              },
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(50, 24),
+                                backgroundColor: AppColors.primary(context),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
-                                SizedBox(width: 5),
-                                TextButton(
-                                  onPressed: () {
-                                    final newAnnouncement =
-                                        announcementController.text.trim();
-                                    onUpdateAnnouncement(newAnnouncement);
-                                    isEditingAnnouncement.value = false;
-                                  },
-                                  style: TextButton.styleFrom(
-                                    minimumSize: const Size(50, 24),
-                                    backgroundColor: AppColors.primary(context),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '保存',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.white,
-                                    ),
-                                  ),
+                              ),
+                              child: Text(
+                                '保存',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white,
                                 ),
-                              ],
+                              ),
                             ),
                           ],
                         ),
-                    ],
-                  );
-                },
+                      ],
+                    ),
+                ],
               ),
             ],
           ),
         ),
         SizedBox(height: 15),
 
-        // 成员列表
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,7 +319,7 @@ class GroupManageDialog extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    '群成员 (${members.length})',
+                    '群成员 (${widget.members.length})',
                     style: TextStyle(
                       fontSize: 12,
                       color: AppColors.onSurfaceVariant(context),
@@ -318,7 +327,7 @@ class GroupManageDialog extends StatelessWidget {
                   ),
                   const Spacer(),
                   TextButton(
-                    onPressed: onRefreshMembers,
+                    onPressed: widget.onRefreshMembers,
                     style: TextButton.styleFrom(
                       minimumSize: const Size(60, 28),
                       backgroundColor: AppColors.surface(context),
@@ -352,11 +361,11 @@ class GroupManageDialog extends StatelessWidget {
                     ),
                   ),
                   child: ListView.builder(
-                    itemCount: members.length,
+                    itemCount: widget.members.length,
                     itemBuilder: (context, index) {
-                      final member = members[index];
-                      final isCurrentUser = member['userId'] == currentUserId;
-                      final canKick = isAdmin &&
+                      final member = widget.members[index];
+                      final isCurrentUser = member['userId'] == widget.currentUserId;
+                      final canKick = widget.isAdmin &&
                           !member['isAdmin'] &&
                           !isCurrentUser;
 
@@ -374,7 +383,6 @@ class GroupManageDialog extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                         child: Row(
                           children: [
-                            // 头像
                             Container(
                               width: 35,
                               height: 35,
@@ -396,7 +404,6 @@ class GroupManageDialog extends StatelessWidget {
                             ),
                             SizedBox(width: 10),
 
-                            // 用户信息
                             Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -424,23 +431,21 @@ class GroupManageDialog extends StatelessWidget {
                             ),
                             const Spacer(),
 
-                            // 管理员/成员切换
-                            if (isAdmin && !isCurrentUser && onRoleChange != null) ...[
+                            if (widget.isAdmin && !isCurrentUser && widget.onRoleChange != null) ...[
                               if (member['isAdmin'])
                                 TextButton(
-                                  onPressed: () => onRoleChange!(member['userId'], 'MEMBER'),
+                                  onPressed: () => widget.onRoleChange!(member['userId'], 'MEMBER'),
                                   child: Text('取消管理', style: TextStyle(fontSize: 11, color: Colors.orange)),
                                 )
                               else
                                 TextButton(
-                                  onPressed: () => onRoleChange!(member['userId'], 'ADMIN'),
+                                  onPressed: () => widget.onRoleChange!(member['userId'], 'ADMIN'),
                                   child: Text('设为管理', style: TextStyle(fontSize: 11, color: AppColors.primary(context))),
                                 ),
                             ],
-                            // 踢出按钮
                             if (canKick)
                               TextButton(
-                                onPressed: () => onKickMember(member['userId']),
+                                onPressed: () => widget.onKickMember(member['userId']),
                                 style: TextButton.styleFrom(
                                   minimumSize: const Size(50, 28),
                                   backgroundColor: AppColors.surface(context),
@@ -472,7 +477,6 @@ class GroupManageDialog extends StatelessWidget {
         ),
         SizedBox(height: 15),
 
-        // 操作按钮
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
@@ -494,7 +498,7 @@ class GroupManageDialog extends StatelessWidget {
             ),
             SizedBox(width: 10),
             TextButton(
-              onPressed: onLeaveGroup,
+              onPressed: widget.onLeaveGroup,
               style: TextButton.styleFrom(
                 minimumSize: const Size(90, 35),
                 backgroundColor: AppColors.surface(context),
@@ -513,10 +517,10 @@ class GroupManageDialog extends StatelessWidget {
                 ),
               ),
             ),
-            if (isAdmin) ...[
+            if (widget.isAdmin) ...[
               SizedBox(width: 10),
               TextButton(
-                onPressed: onDestroyGroup,
+                onPressed: widget.onDestroyGroup,
                 style: TextButton.styleFrom(
                   minimumSize: const Size(90, 35),
                   backgroundColor: AppColors.error(context),

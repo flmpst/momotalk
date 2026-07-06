@@ -1,7 +1,7 @@
 import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
-class CreateGroupDialog extends StatelessWidget {
+class CreateGroupDialog extends StatefulWidget {
   final List<Map<String, dynamic>> friendList;
   final Function(String, List<String>) onCreateGroup;
 
@@ -12,10 +12,31 @@ class CreateGroupDialog extends StatelessWidget {
   }) : super(key: key);
 
   @override
-  Widget build(BuildContext context) {
-    final groupNameController = TextEditingController();
-    final selectedMembers = <String, bool>{};
+  State<CreateGroupDialog> createState() => _CreateGroupDialogState();
+}
 
+class _CreateGroupDialogState extends State<CreateGroupDialog> {
+  late final TextEditingController _groupNameController;
+  final Map<String, bool> _selectedMembers = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _groupNameController = TextEditingController();
+    for (final friend in widget.friendList) {
+      final userId = friend['userId'] ?? friend['id'] ?? '';
+      _selectedMembers[userId] = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _groupNameController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Dialog(
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
@@ -27,7 +48,6 @@ class CreateGroupDialog extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            // 标题
             Text(
               '新建群组',
               style: TextStyle(
@@ -38,7 +58,6 @@ class CreateGroupDialog extends StatelessWidget {
             ),
             SizedBox(height: 20),
 
-            // 群组名称输入
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -51,7 +70,7 @@ class CreateGroupDialog extends StatelessWidget {
                 ),
                 SizedBox(height: 5),
                 TextField(
-                  controller: groupNameController,
+                  controller: _groupNameController,
                   decoration: InputDecoration(
                     hintText: '输入群组名称...',
                     hintStyle: TextStyle(color: AppColors.subtitle(context)),
@@ -81,7 +100,6 @@ class CreateGroupDialog extends StatelessWidget {
             ),
             SizedBox(height: 15),
 
-            // 成员选择
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -105,24 +123,23 @@ class CreateGroupDialog extends StatelessWidget {
                         ),
                       ),
                       child: ListView.builder(
-                        itemCount: friendList.length,
+                        itemCount: widget.friendList.length,
                         itemBuilder: (context, index) {
-                          final friend = friendList[index];
+                          final friend = widget.friendList[index];
                           final userName = friend['userName'] ?? friend['name'] ?? 'Unknown';
                           final userId = friend['userId'] ?? friend['id'] ?? '';
-                          
-                          selectedMembers[userId] ??= false;
+                          final isSelected = _selectedMembers[userId] ?? false;
 
                           return GestureDetector(
                             onTap: () {
-                              selectedMembers[userId] =
-                                  !selectedMembers[userId]!;
-                              (context as Element).markNeedsBuild();
+                              setState(() {
+                                _selectedMembers[userId] = !isSelected;
+                              });
                             },
                             child: Container(
                               margin: const EdgeInsets.only(bottom: 5),
                               decoration: BoxDecoration(
-                                color: selectedMembers[friend['userId']]!
+                                color: isSelected
                                     ? AppColors.primary(context)
                                     : AppColors.surface(context),
                                 borderRadius: BorderRadius.circular(6),
@@ -135,63 +152,59 @@ class CreateGroupDialog extends StatelessWidget {
                               child: Row(
                                 children: [
                                   SizedBox(width: 10),
-                                  // 复选框
                                   Container(
-                                                                      width: 20,
-                                                                      height: 20,
-                                                                      decoration: BoxDecoration(
-                                                                        color: selectedMembers[userId]!
-                                                                            ? AppColors.primary(context)
-                                                                            : AppColors.surface(context),
-                                                                        borderRadius: BorderRadius.circular(10),
-                                                                        border: Border.all(
-                                                                          color: AppColors.divider(context),
-                                                                          width: 1,
-                                                                        ),
-                                                                      ),
-                                                                      child: selectedMembers[userId]!
-                                                                          ? Center(
-                                                                              child: Text(
-                                                                                '✓',
-                                                                                style: TextStyle(
-                                                                                  color: Colors.white,
-                                                                                  fontWeight: FontWeight.bold,
-                                                                                ),
-                                                                              ),
-                                                                            )
-                                                                          : null,
-                                                                    ),
-                                                                    SizedBox(width: 10),
-                                  
-                                                                    // 头像
-                                                                    Container(
-                                                                      width: 35,
-                                                                      height: 35,
-                                                                      decoration: BoxDecoration(
-                                                                        color: AppColors.onSurfaceVariant(context),
-                                                                        shape: BoxShape.circle,
-                                                                      ),
-                                                                      child: Center(
-                                                                        child: Text(
-                                                                          userName.isNotEmpty ? userName[0] : '?',
-                                                                          style: TextStyle(
-                                                                            color: Colors.white,
-                                                                            fontWeight: FontWeight.bold,
-                                                                          ),
-                                                                        ),
-                                                                      ),
-                                                                    ),
-                                                                    SizedBox(width: 10),
-                                                                    // 名字
-                                                                    Expanded(
-                                                                      child: Text(
-                                                                        userName,
-                                                                        style: TextStyle(
-                                                                          fontSize: 14,
-                                                                          color: AppColors.onSurface(context),
-                                                                        ),
-                                                                      ),
-                                                                    ),
+                                    width: 20,
+                                    height: 20,
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? AppColors.primary(context)
+                                          : AppColors.surface(context),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: AppColors.divider(context),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: isSelected
+                                        ? Center(
+                                            child: Text(
+                                              '✓',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          )
+                                        : null,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Container(
+                                    width: 35,
+                                    height: 35,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.onSurfaceVariant(context),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        userName.isNotEmpty ? userName[0] : '?',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      userName,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: AppColors.onSurface(context),
+                                      ),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -205,7 +218,6 @@ class CreateGroupDialog extends StatelessWidget {
             ),
             SizedBox(height: 15),
 
-            // 按钮组
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -228,12 +240,12 @@ class CreateGroupDialog extends StatelessWidget {
                 SizedBox(width: 10),
                 TextButton(
                   onPressed: () {
-                    final selectedIds = selectedMembers.entries
+                    final selectedIds = _selectedMembers.entries
                         .where((entry) => entry.value)
                         .map((entry) => entry.key)
                         .toList();
-                    onCreateGroup(
-                      groupNameController.text.trim(),
+                    widget.onCreateGroup(
+                      _groupNameController.text.trim(),
                       selectedIds,
                     );
                     Navigator.of(context).pop();

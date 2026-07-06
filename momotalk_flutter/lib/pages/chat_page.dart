@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../models/ui_message.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 
 class ChatPage extends StatefulWidget {
@@ -231,7 +233,9 @@ class ChatPageState extends State<ChatPage> {
           final data = jsonDecode(await response.stream.bytesToString());
           if (data['url'] != null) uploadedUrls.add(data['url']);
         }
-      } catch (e) {}
+      } catch (e) {
+        debugPrint('[Chat] image upload error: $e');
+      }
     }
 
     // Upload video
@@ -245,7 +249,9 @@ class ChatPageState extends State<ChatPage> {
           final data = jsonDecode(await response.stream.bytesToString());
           if (data['url'] != null) uploadedUrls.add(data['url']);
         }
-      } catch (e) {}
+      } catch (e) {
+        debugPrint('[Chat] video upload error: $e');
+      }
     }
 
     // Upload files
@@ -259,7 +265,9 @@ class ChatPageState extends State<ChatPage> {
           final data = jsonDecode(await response.stream.bytesToString());
           if (data['url'] != null) uploadedUrls.add(data['url']);
         }
-      } catch (e) {}
+      } catch (e) {
+        debugPrint('[Chat] file upload error: $e');
+      }
     }
 
     // Build message content
@@ -324,9 +332,9 @@ class ChatPageState extends State<ChatPage> {
               title: const Text('文件'),
               onTap: () async {
                 Navigator.pop(context);
-                final file = await _picker.pickVideo(source: ImageSource.gallery);
-                if (file != null) {
-                  _pendingFiles.add(file.path);
+                final result = await FilePicker.platform.pickFiles();
+                if (result != null && result.files.single.path != null) {
+                  _pendingFiles.add(result.files.single.path!);
                   setState(() {});
                 }
               },
@@ -660,7 +668,7 @@ class ChatPageState extends State<ChatPage> {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(8),
-                          child: Image.asset(entry.value, fit: BoxFit.cover,
+                          child: Image.file(File(entry.value), fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => Icon(Icons.image, color: AppColors.subtitle(context)),
                           ),
                         ),

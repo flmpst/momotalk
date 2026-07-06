@@ -1,7 +1,7 @@
 import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
-class RegisterPage extends StatelessWidget {
+class RegisterPage extends StatefulWidget {
   final Function(String, String)? onRegister;
   final VoidCallback? onBackToLogin;
 
@@ -12,10 +12,30 @@ class RegisterPage extends StatelessWidget {
   }) : super(key: key);
 
   @override
-  Widget build(BuildContext context) {
-    final nameController = TextEditingController();
-    final passwordController = TextEditingController();
+  State<RegisterPage> createState() => _RegisterPageState();
+}
 
+class _RegisterPageState extends State<RegisterPage> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _passwordController;
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController();
+    _passwordController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bg(context),
       body: Center(
@@ -28,7 +48,6 @@ class RegisterPage extends StatelessWidget {
             child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 标题
               Text(
                 '新用户注册',
                 style: TextStyle(
@@ -39,9 +58,8 @@ class RegisterPage extends StatelessWidget {
               ),
               const SizedBox(height: 15),
 
-              // 用户名输入
               TextField(
-                controller: nameController,
+                controller: _nameController,
                 decoration: InputDecoration(
                   hintText: '请输入用户名',
                   hintStyle: TextStyle(
@@ -73,9 +91,8 @@ class RegisterPage extends StatelessWidget {
               ),
               const SizedBox(height: 15),
 
-              // 密码输入
               TextField(
-                controller: passwordController,
+                controller: _passwordController,
                 obscureText: true,
                 decoration: InputDecoration(
                   hintText: '设置密码',
@@ -108,26 +125,28 @@ class RegisterPage extends StatelessWidget {
               ),
               const SizedBox(height: 15),
 
-              // 注册按钮
               SizedBox(
                 width: double.infinity,
                 height: 45,
                 child: ElevatedButton(
-                  onPressed: () {
-                    final name = nameController.text.trim();
-                    final password = passwordController.text.trim();
+                  onPressed: _isLoading
+                      ? null
+                      : () {
+                          final name = _nameController.text.trim();
+                          final password = _passwordController.text.trim();
 
-                    if (name.isEmpty || password.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('名字和密码都不能为空哦')),
-                      );
-                      return;
-                    }
+                          if (name.isEmpty || password.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('名字和密码都不能为空哦')),
+                            );
+                            return;
+                          }
 
-                    if (onRegister != null) {
-                      onRegister!(name, password);
-                    }
-                  },
+                          setState(() => _isLoading = true);
+                          if (widget.onRegister != null) {
+                            widget.onRegister!(name, password);
+                          }
+                        },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary(context),
                     shape: RoundedRectangleBorder(
@@ -135,7 +154,7 @@ class RegisterPage extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    '确 认 入 职',
+                    _isLoading ? '注册中...' : '确 认 入 职',
                     style: TextStyle(
                       color: AppColors.surface(context),
                       fontWeight: FontWeight.bold,
@@ -145,9 +164,8 @@ class RegisterPage extends StatelessWidget {
               ),
               const SizedBox(height: 15),
 
-              // 返回登录按钮
               GestureDetector(
-                onTap: onBackToLogin,
+                onTap: _isLoading ? null : widget.onBackToLogin,
                 child: Text(
                   '已有账号？返回登录',
                   style: TextStyle(

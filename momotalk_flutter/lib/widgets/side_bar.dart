@@ -26,6 +26,7 @@ class SideBar extends StatelessWidget {
     this.onPageChanged,
     this.onLogout,
     this.onAdminPanel,
+    this.onDeviceManage,
   });
 
   @override

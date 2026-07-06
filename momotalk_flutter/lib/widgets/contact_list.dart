@@ -112,7 +112,7 @@ class _ContactListState extends State<ContactList> {
 
               // Theme Mode Button (System/Light/Dark)
               Positioned(
-                right: 52,
+                right: widget.isMobile ? 75 : 52,
                 top: 19,
                 child: GestureDetector(
                   onTap: widget.onToggleTheme,

@@ -233,18 +233,6 @@ class ChatState extends ChangeNotifier {
     try {
       final history = await _dbService.loadHistory(myUserId, targetId, chatType);
       updateMessages(history);
-      
-      // 同时保存到数据库
-      for (final msg in history) {
-        await _dbService.saveMessage({
-          'senderId': msg['senderId'],
-          'receiverId': targetId,
-          'chatType': chatType,
-          'content': msg['content'],
-          'senderName': msg['senderName'],
-          'createdAt': msg['time'],
-        });
-      }
     } catch (e) {
       print('从数据库加载消息失败: $e');
     }

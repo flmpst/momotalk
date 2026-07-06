@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
@@ -472,7 +473,10 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                   const Spacer(),
                   GestureDetector(
                     onTap: () {
-                      // 复制邀请码逻辑
+                      Clipboard.setData(ClipboardData(text: widget.myFriendCode));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('已复制邀请码')),
+                      );
                     },
                     child: Text(
                       '📋',

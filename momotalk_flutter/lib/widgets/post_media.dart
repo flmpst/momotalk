@@ -153,8 +153,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
     super.initState();
     _controller = VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl))
       ..initialize().then((_) {
-        setState(() => _initialized = true);
-        _controller.play();
+        if (mounted) {
+          setState(() => _initialized = true);
+          _controller.play();
+        }
+      }).catchError((e) {
+        debugPrint('[Video] initialize error: $e');
+        if (mounted) {
+          setState(() => _initialized = true);
+        }
       });
   }
 
@@ -164,10 +171,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       backgroundColor: Colors.black,
       body: Center(
         child: _initialized
-            ? AspectRatio(
-                aspectRatio: _controller.value.aspectRatio,
-                child: VideoPlayer(_controller),
-              )
+            ? (_controller.value.isInitialized
+                ? AspectRatio(
+                    aspectRatio: _controller.value.aspectRatio,
+                    child: VideoPlayer(_controller),
+                  )
+                : const Icon(Icons.broken_image, color: Colors.white54, size: 64))
             : const CircularProgressIndicator(color: Colors.white),
       ),
       floatingActionButton: FloatingActionButton(

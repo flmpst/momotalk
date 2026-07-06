@@ -55,6 +55,8 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
           _users = List<Map<String, dynamic>>.from(data);
           _loadingUsers = false;
         });
+      } else {
+        setState(() => _loadingUsers = false);
       }
     } catch (e) {
       debugPrint('加载用户列表失败: $e');
@@ -76,6 +78,8 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
           _sessions = List<Map<String, dynamic>>.from(data);
           _loadingSessions = false;
         });
+      } else {
+        setState(() => _loadingSessions = false);
       }
     } catch (e) {
       debugPrint('加载会话列表失败: $e');
@@ -85,7 +89,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
 
   Future<void> _changeRole(String userId, String role) async {
     try {
-      await http.put(
+      final response = await http.put(
         Uri.parse('${widget.serverUrl}/api/admin/users/$userId/role'),
         headers: {
           'Content-Type': 'application/json',
@@ -93,9 +97,22 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
         },
         body: jsonEncode({'role': role}),
       );
-      _loadUsers();
+      if (response.statusCode == 200) {
+        _loadUsers();
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('修改角色失败: ${response.statusCode}')),
+          );
+        }
+      }
     } catch (e) {
       debugPrint('修改角色失败: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('修改角色失败: $e')),
+        );
+      }
     }
   }
 

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:http/http.dart' as http;
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -123,6 +124,8 @@ class _MainWindowState extends State<MainWindow> {
 
   // WebSocket 连接
   WebSocketChannel? socket;
+  StreamSubscription? _socketSubscription;
+  final List<Timer> _pendingTimers = [];
   int _wsReconnectAttempt = 0;
 
   // 响应式判断
@@ -236,33 +239,25 @@ class _MainWindowState extends State<MainWindow> {
   }
 
   void _handleLoginDone(Map<String, dynamic> user, String url, {String? token}) {
-    // 先获取token和userId，避免setState异步问题
-    // 如果没有传入token参数，尝试从user对象中获取（用于登录接口）
     final finalToken = token ?? user['token'] ?? '';
     final userId = user['id'] ?? '';
-    
-    print('🔑 [_handleLoginDone] user keys: ${user.keys.toList()}');
-    print('🔑 [_handleLoginDone] user token: ${user['token']}');
-    print('🔑 [_handleLoginDone] finalToken: $finalToken');
-    print('🔑 [_handleLoginDone] userId: $userId');
-    
-    // 先设置token，确保后续操作能使用到正确的token
-    myToken = finalToken;
-    myUserId = userId;
-    myUserName = user['name'] ?? '';
-    myFriendCode = user['friendCode'] ?? '';
-    myBio = user['bio'] ?? '';
-    myRole = user['role'] ?? 'user';
-    serverUrl = url;
-    socketUrl = url.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://') + '/ws';
-    _showServerSelect = false;
-    
-    // 然后更新UI状态
+
+    final wsUrl = url.replaceFirst(RegExp(r'^http://', caseSensitive: false), 'ws://')
+        .replaceFirst(RegExp(r'^https://', caseSensitive: false), 'wss://') + '/ws';
+
     setState(() {
-      // 状态已经在上面设置了
+      myToken = finalToken;
+      myUserId = userId;
+      myUserName = user['name'] ?? '';
+      myFriendCode = user['friendCode'] ?? '';
+      myBio = user['bio'] ?? '';
+      myRole = user['role'] ?? 'user';
+      serverUrl = url;
+      socketUrl = wsUrl;
+      _showServerSelect = false;
     });
-    
-    // 同时更新ChatState
+
+    if (!mounted) return;
     final chatState = Provider.of<ChatState>(context, listen: false);
     chatState.myUserId = userId;
     chatState.myUserName = user['name'] ?? '';
@@ -270,12 +265,9 @@ class _MainWindowState extends State<MainWindow> {
     chatState.myToken = finalToken;
     chatState.myBio = user['bio'] ?? '';
     chatState.serverUrl = url;
-    chatState.socketUrl = url.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://') + '/ws';
-    
-    // 保存token到SharedPreferences
+    chatState.socketUrl = wsUrl;
+
     _saveTokenToStorage(finalToken);
-    
-    // 连接WebSocket和加载会话列表
     _connectWebSocket();
     _loadConversations();
   }
@@ -303,7 +295,7 @@ class _MainWindowState extends State<MainWindow> {
       print('🏠 [MainWindow] WebSocket 连接成功');
       _wsReconnectAttempt = 0;
       
-      socket?.stream.listen(
+      _socketSubscription = socket?.stream.listen(
         (message) => _handleSocketMessage(message),
         onError: (error) {
           print('🏠 [MainWindow] WebSocket error: $error');
@@ -313,9 +305,12 @@ class _MainWindowState extends State<MainWindow> {
           final delay = (_wsReconnectAttempt <= 5 ? _wsReconnectAttempt : 5) * 2;
           print('🏠 [MainWindow] WebSocket closed, ${delay}秒后重连 (第$_wsReconnectAttempt次)...');
           if (myToken.isNotEmpty) {
-            Future.delayed(Duration(seconds: delay), () {
-              if (myToken.isNotEmpty) _connectWebSocket();
+            Timer? reconnectTimer;
+            reconnectTimer = Timer(Duration(seconds: delay), () {
+              _pendingTimers.remove(reconnectTimer);
+              if (mounted && myToken.isNotEmpty) _connectWebSocket();
             });
+            _pendingTimers.add(reconnectTimer!);
           }
         },
         cancelOnError: false,
@@ -633,7 +628,10 @@ class _MainWindowState extends State<MainWindow> {
       print('🏠 [MainWindow] 消息已通过 WS 发送, clientMsgId=$clientMsgId');
 
       // 超时检测
-      Future.delayed(const Duration(seconds: _ackTimeoutSeconds), () {
+      Timer? ackTimer;
+      ackTimer = Timer(const Duration(seconds: _ackTimeoutSeconds), () {
+        _pendingTimers.remove(ackTimer);
+        if (!mounted) return;
         if (_pendingAcks.containsKey(clientMsgId)) {
           _pendingAcks.remove(clientMsgId);
           if (msgIndex < messages.length) {
@@ -643,6 +641,7 @@ class _MainWindowState extends State<MainWindow> {
           }
         }
       });
+      _pendingTimers.add(ackTimer!);
     } else {
       // WebSocket 未连接，走 HTTP 降级
       print('🏠 [MainWindow] WS 未连接，使用 HTTP 发送');
@@ -1830,6 +1829,11 @@ class _MainWindowState extends State<MainWindow> {
 
   @override
   void dispose() {
+    _socketSubscription?.cancel();
+    for (final timer in _pendingTimers) {
+      timer.cancel();
+    }
+    _pendingTimers.clear();
     socket?.sink.close();
     super.dispose();
   }
