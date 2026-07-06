@@ -53,6 +53,18 @@ Dialog {
         xhr.send(body ? JSON.stringify(body) : "");
     }
 
+    function apiDelete(path, callback) {
+        var xhr = new XMLHttpRequest();
+        xhr.open("DELETE", window.serverUrl + path);
+        xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE) {
+                if (callback) callback(xhr.status === 200);
+            }
+        };
+        xhr.send();
+    }
+
     function loadUsers() {
         apiGet("/api/admin/users", function(data) {
             if (data) root.users = data;
@@ -85,7 +97,7 @@ Dialog {
     }
 
     function kickSession(sessionId) {
-        apiGet("/api/admin/sessions/" + sessionId + "/kick", function() {
+        apiDelete("/api/admin/sessions/" + sessionId, function() {
             loadSessions();
         });
     }

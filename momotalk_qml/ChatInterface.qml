@@ -21,11 +21,12 @@ Page {
     Menu {
         id: msgContextMenu
         property string content: ""
+        property string msgId: ""
+        property bool isMe: false
         MenuItem {
             text: "复制"
             onTriggered: {
                 if (msgContextMenu.content) {
-                    // 使用系统剪贴板
                     msgContextMenu.parent.copyText(msgContextMenu.content);
                 }
             }
@@ -34,6 +35,35 @@ Page {
             text: "转发"
             onTriggered: {
                 chatPage.forwardMessage(msgContextMenu.content);
+            }
+        }
+        MenuSeparator { visible: msgContextMenu.isMe }
+        MenuItem {
+            visible: msgContextMenu.isMe
+            text: "编辑"
+            onTriggered: {
+                inputField.text = msgContextMenu.content;
+                inputField.forceActiveFocus();
+            }
+        }
+        MenuItem {
+            visible: msgContextMenu.isMe
+            text: "撤回"
+            onTriggered: {
+                var xhr = new XMLHttpRequest();
+                xhr.open("POST", window.serverUrl + "/api/messages/" + msgContextMenu.msgId + "/revoke");
+                xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
+                xhr.send();
+            }
+        }
+        MenuItem {
+            visible: msgContextMenu.msgId !== ""
+            text: "删除"
+            onTriggered: {
+                var xhr = new XMLHttpRequest();
+                xhr.open("DELETE", window.serverUrl + "/api/messages/" + msgContextMenu.msgId);
+                xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
+                xhr.send();
             }
         }
     }
@@ -173,6 +203,8 @@ Page {
         id: fileContextMenu
         property string url: ""
         property string fileName: ""
+        property string msgId: ""
+        property bool isMe: false
         property string _pendingOpenPath: ""
         MenuItem {
             text: "另存为"
@@ -195,6 +227,27 @@ Page {
                 fileContextMenu._pendingOpenPath = savePath
                 console.log("📂 [打开文件] 下载:", url, "->", savePath)
                 fileDownloader.download(url, savePath)
+            }
+        }
+        MenuSeparator { visible: fileContextMenu.isMe }
+        MenuItem {
+            visible: fileContextMenu.isMe
+            text: "撤回"
+            onTriggered: {
+                var xhr = new XMLHttpRequest();
+                xhr.open("POST", window.serverUrl + "/api/messages/" + fileContextMenu.msgId + "/revoke");
+                xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
+                xhr.send();
+            }
+        }
+        MenuItem {
+            visible: fileContextMenu.msgId !== ""
+            text: "删除"
+            onTriggered: {
+                var xhr = new XMLHttpRequest();
+                xhr.open("DELETE", window.serverUrl + "/api/messages/" + fileContextMenu.msgId);
+                xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
+                xhr.send();
             }
         }
     }
@@ -433,12 +486,16 @@ Page {
                     onPressAndHold: (mouse) => {
                         if (mouse.button === Qt.RightButton || mouse.source === Qt.MouseEventNotSynthesized) {
                             msgContextMenu.content = model.content;
+                            msgContextMenu.msgId = model.msgId;
+                            msgContextMenu.isMe = model.isMe;
                             msgContextMenu.popup();
                         }
                     }
                     onClicked: (mouse) => {
                         if (mouse.button === Qt.RightButton) {
                             msgContextMenu.content = model.content;
+                            msgContextMenu.msgId = model.msgId;
+                            msgContextMenu.isMe = model.isMe;
                             msgContextMenu.popup();
                         }
                     }
@@ -526,6 +583,8 @@ Page {
                                 if (mouse.button === Qt.RightButton) {
                                     fileContextMenu.url = fileBubbleCol.parent.getFileUrl()
                                     fileContextMenu.fileName = fileBubbleCol.parent.getFileName()
+                                    fileContextMenu.msgId = model.msgId
+                                    fileContextMenu.isMe = model.isMe
                                     fileContextMenu.popup()
                                 } else {
                                     imageViewer.source = fileBubbleCol.parent.getFileUrl();
@@ -557,6 +616,8 @@ Page {
                                 if (mouse.button === Qt.RightButton) {
                                     fileContextMenu.url = fileBubbleCol.parent.getFileUrl()
                                     fileContextMenu.fileName = fileBubbleCol.parent.getFileName()
+                                    fileContextMenu.msgId = model.msgId
+                                    fileContextMenu.isMe = model.isMe
                                     fileContextMenu.popup()
                                 } else {
                                     videoPlayer.source = fileBubbleCol.parent.getFileUrl();
@@ -585,6 +646,8 @@ Page {
                                 if (mouse.button === Qt.RightButton) {
                                     fileContextMenu.url = fileBubbleCol.parent.getFileUrl()
                                     fileContextMenu.fileName = fileBubbleCol.parent.getFileName()
+                                    fileContextMenu.msgId = model.msgId
+                                    fileContextMenu.isMe = model.isMe
                                     fileContextMenu.popup()
                                 } else {
                                     var url = fileBubbleCol.parent.getFileUrl()

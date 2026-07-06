@@ -252,7 +252,7 @@ Item {
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {
-                if (xhr.status === 200) {
+                if (xhr.status === 201) {
                     var resp = JSON.parse(xhr.responseText);
                     // 后端返回 {success: true, data: {id, name, friendCode}}
                     if (resp.success && resp.data) {
@@ -597,19 +597,19 @@ Item {
         xhr.send();
     }
 
-    // 标记会话已读 (新 API: /api/conversations/read)
+    // 标记会话已读
     function markAsRead(conversationId) {
         var xhr = new XMLHttpRequest();
-        xhr.open("POST", window.serverUrl + "/api/conversations/read");
+        xhr.open("PATCH", window.serverUrl + "/api/conversations/" + conversationId);
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
                 console.log("✅ 已标记已读");
-                loadContacts(); // 刷新列表以更新未读数
+                loadContacts();
             }
         };
-        xhr.send(JSON.stringify({ "conversationId": conversationId }));
+        xhr.send(JSON.stringify({ "unread": 0 }));
     }
 
     // 创建群组 (新 API: /api/groups/create)
