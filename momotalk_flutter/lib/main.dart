@@ -18,7 +18,6 @@ import 'pages/timeline_page.dart';
 import 'pages/profile_edit_page.dart';
 import 'widgets/side_bar.dart';
 import 'widgets/contact_list.dart';
-import 'widgets/custom_title_bar.dart';
 import 'widgets/create_group_dialog.dart';
 import 'widgets/group_manage_dialog.dart';
 import 'widgets/admin_panel_dialog.dart';
@@ -918,13 +917,6 @@ class _MainWindowState extends State<MainWindow> {
               // 主内容区
               Column(
                 children: [
-                  // 自定义标题栏
-                  CustomTitleBar(
-                    onLogout: _handleLogout,
-                    onMinimize: () {},
-                    onClose: () {},
-                    isMobile: isMobile,
-                  ),
                   // 内容主体区
                   Expanded(
                     child: chatState.myUserId.isEmpty
