@@ -122,6 +122,7 @@ class _MainWindowState extends State<MainWindow> {
 
   // WebSocket 连接
   WebSocketChannel? socket;
+  int _wsReconnectAttempt = 0;
 
   // 响应式判断
   bool get isMobile => MediaQuery.of(context).size.width < 600;
@@ -299,6 +300,7 @@ class _MainWindowState extends State<MainWindow> {
     try {
       socket = WebSocketChannel.connect(Uri.parse(socketUrl));
       print('🏠 [MainWindow] WebSocket 连接成功');
+      _wsReconnectAttempt = 0;
       
       socket?.stream.listen(
         (message) => _handleSocketMessage(message),
@@ -306,9 +308,11 @@ class _MainWindowState extends State<MainWindow> {
           print('🏠 [MainWindow] WebSocket error: $error');
         },
         onDone: () {
-          print('🏠 [MainWindow] WebSocket closed, 3秒后重连...');
+          _wsReconnectAttempt++;
+          final delay = (_wsReconnectAttempt <= 5 ? _wsReconnectAttempt : 5) * 2;
+          print('🏠 [MainWindow] WebSocket closed, ${delay}秒后重连 (第$_wsReconnectAttempt次)...');
           if (myToken.isNotEmpty) {
-            Future.delayed(const Duration(seconds: 3), () {
+            Future.delayed(Duration(seconds: delay), () {
               if (myToken.isNotEmpty) _connectWebSocket();
             });
           }
@@ -1651,6 +1655,24 @@ class _MainWindowState extends State<MainWindow> {
                 _showGroupManageDialog();
               });
             },
+            onRoleChange: (targetUserId, newRole) async {
+              try {
+                await http.put(
+                  Uri.parse('$serverUrl/api/groups/$currentChatId/role'),
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer $myToken',
+                  },
+                  body: jsonEncode({'targetUserId': targetUserId, 'role': newRole}),
+                );
+                _getGroupMembers().then((updatedMembers) {
+                  Navigator.pop(context);
+                  _showGroupManageDialog();
+                });
+              } catch (e) {
+                print('修改成员角色失败: $e');
+              }
+            },
           ),
         );
       });
@@ -1900,7 +1922,7 @@ class _MoMoTalkSearchDelegate extends SearchDelegate<String> {
               ...groups.map((g) => ListTile(
                 leading: CircleAvatar(child: const Text('👥')),
                 title: Text(g['name'] ?? ''),
-                subtitle: Text('成员: ${g['memberCount'] ?? '?'}'),
+                subtitle: Text('码: ${g['groupCode'] ?? '?'}'),
               )),
             ],
             if (messages.isNotEmpty) ...[
@@ -1908,11 +1930,22 @@ class _MoMoTalkSearchDelegate extends SearchDelegate<String> {
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                 child: Text('消息', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary(context))),
               ),
-              ...messages.map((m) => ListTile(
-                leading: CircleAvatar(child: Text((m['senderName'] as String? ?? '?')[0])),
-                title: Text(m['content'] ?? ''),
-                subtitle: Text(m['createdAt'] ?? ''),
-              )),
+              ...messages.map((m) {
+                final sender = m['sender'] is Map ? m['sender'] as Map : {};
+                final senderName = sender['name'] as String? ?? m['senderName'] as String? ?? '?';
+                final convId = m['conversationId'] as String? ?? '';
+                return ListTile(
+                  leading: CircleAvatar(child: Text(senderName[0])),
+                  title: Text(m['content'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('${senderName} · ${m['createdAt'] ?? ''}'),
+                  onTap: () {
+                    close(context, '');
+                    if (convId.isNotEmpty) {
+                      onUserSelected(convId, senderName);
+                    }
+                  },
+                );
+              }),
             ],
             if (users.isEmpty && groups.isEmpty && messages.isEmpty)
               Padding(

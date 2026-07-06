@@ -14,6 +14,7 @@ class GroupManageDialog extends StatelessWidget {
   final VoidCallback onDestroyGroup;
   final VoidCallback onRefreshMembers;
   final Function(String) onUpdateAnnouncement;
+  final Function(String, String)? onRoleChange;
 
   const GroupManageDialog({
     Key? key,
@@ -29,6 +30,7 @@ class GroupManageDialog extends StatelessWidget {
     required this.onDestroyGroup,
     required this.onRefreshMembers,
     required this.onUpdateAnnouncement,
+    this.onRoleChange,
   }) : super(key: key);
 
   @override
@@ -422,6 +424,19 @@ class GroupManageDialog extends StatelessWidget {
                             ),
                             const Spacer(),
 
+                            // 管理员/成员切换
+                            if (isAdmin && !isCurrentUser && onRoleChange != null) ...[
+                              if (member['isAdmin'])
+                                TextButton(
+                                  onPressed: () => onRoleChange!(member['userId'], 'MEMBER'),
+                                  child: Text('取消管理', style: TextStyle(fontSize: 11, color: Colors.orange)),
+                                )
+                              else
+                                TextButton(
+                                  onPressed: () => onRoleChange!(member['userId'], 'ADMIN'),
+                                  child: Text('设为管理', style: TextStyle(fontSize: 11, color: AppColors.primary(context))),
+                                ),
+                            ],
                             // 踢出按钮
                             if (canKick)
                               TextButton(
