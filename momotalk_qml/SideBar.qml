@@ -16,11 +16,13 @@ Rectangle {
     property string myFriendCode: ""
     property string myAvatar: ""
     property string myBio: ""
+    property string myRole: "user"
     property int currentPage: 0
     property bool hasPendingRequests: false
 
     signal pageChanged(int page)
     signal showFriendRequests()
+    signal openAdminPanel()
 
     // 使用 ColumnLayout 撑满整个 Rectangle
     ColumnLayout {
@@ -97,6 +99,24 @@ Rectangle {
                         elide: Text.ElideRight
                         Layout.alignment: Qt.AlignHCenter
                     }
+
+                    // 管理员标识
+                    Rectangle {
+                        visible: root.myRole === "admin"
+                        width: adminLabel.width + 16
+                        height: 18
+                        radius: 9
+                        color: "#FF8F00"
+                        Layout.alignment: Qt.AlignHCenter
+                        Text {
+                            id: adminLabel
+                            anchors.centerIn: parent
+                            text: "管理员"
+                            color: "white"
+                            font.pixelSize: 10
+                            font.bold: true
+                        }
+                    }
                 }
             }
         }
@@ -116,6 +136,8 @@ Rectangle {
                 property string icon: ""
                 property string label: ""
                 property int pageIndex: 0
+                property bool btnVisible: true
+                visible: btnVisible
 
                 Layout.fillWidth: true
                 Layout.preferredHeight: 50
@@ -146,6 +168,7 @@ Rectangle {
             MenuButton { icon: "💬"; label: "聊天"; pageIndex: 0 }
             MenuButton { icon: "📰"; label: "动态"; pageIndex: 1 }
             MenuButton { icon: "👤"; label: "我的"; pageIndex: 2 }
+            MenuButton { icon: "⚙️"; label: "管理"; pageIndex: 3; btnVisible: root.myRole === "admin" }
 
             // 弹簧：如果后续有更多按钮，可以把它们往上顶
             Item { Layout.fillHeight: true }

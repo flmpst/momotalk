@@ -117,6 +117,7 @@ Window {
     property string myToken: "" // 新增：JWT token
     property string myAvatar: "" // 新增：头像
     property string myBio: "" // 新增：个人简介
+    property string myRole: "user"
     property string currentChatId: ""
     property string currentChatName: ""
     property string currentChatType: "PRIVATE" // 新增：聊天类型 PRIVATE/GROUP
@@ -163,8 +164,8 @@ Window {
                         // 后端返回 {success: true, data: {id, name, ...}}
                         var user = resp.success ? resp.data : resp;
                         console.log("✅ 自动登录成功:", user.name);
-                        // 添加 token 到用户对象
                         user.token = window.myToken;
+                        user.role = user.role || "user";
                         handleLoginDone(user, window.serverUrl);
                     } catch(e) {
                         console.error("❌ 自动登录解析响应失败:", e);
@@ -184,10 +185,11 @@ Window {
         console.log("🚀 执行 handleLoginDone，正在同步接入点...");
 
         // 1. 存用户信息
-        window.myUserId = user["id"] || ""; // UUID 是字符串，不要用 parseInt
+        window.myUserId = user["id"] || "";
         window.myUserName = user["name"] || "";
         window.myFriendCode = user["friendCode"] || "";
-        window.myToken = user["token"] || ""; // 新增：保存 token
+        window.myToken = user["token"] || "";
+        window.myRole = user["role"] || "user";
 
         // 2. 协议转换：把 http://127.0.0.1:3000 变成 ws://127.0.0.1:3000
         let targetWsUrl = url.replace("http://", "ws://").replace("https://", "wss://");
@@ -222,6 +224,7 @@ Window {
         window.myUserName = "";
         window.myFriendCode = "";
         window.myToken = "";
+        window.myRole = "user";
 
         // 2. 清除当前聊天状态
         window.currentChatId = "";
@@ -260,13 +263,14 @@ Window {
         onStatusChanged: (status) => {
             if (status === WebSocket.Open) {
                 console.log("✅ [Socket] 已连接: " + url);
-                // 新认证方式：使用 token
                 sendTextMessage(JSON.stringify({
                     "event": "auth",
-                    "data": {"token": window.myToken}
+                    "data": {"token": window.myToken, "device": "qml"}
                 }));
             } else if (status === WebSocket.Error) {
                 console.error("❌ [Socket] 错误: " + errorString);
+            } else if (status === WebSocket.Closed) {
+                console.log("🔌 [Socket] 连接已关闭");
             }
         }
 
@@ -392,6 +396,17 @@ Window {
                             }
                         }
                     }
+                } else if (eventType === "disconnect") {
+                    var reason = payload.reason || "unknown";
+                    console.log("🔌 [Socket] 被服务器断开:", reason);
+                    disconnectDialog.reason = reason;
+                    disconnectDialog.open();
+                } else if (eventType === "error") {
+                    var reason = payload.reason || "";
+                    console.log("❌ [Socket] 服务器错误:", reason);
+                    if (reason === "banned") {
+                        bannedDialog.open();
+                    }
                 }
             } catch(e) {
                 console.error("解析数据失败: " + e);
@@ -483,17 +498,22 @@ Window {
                         myFriendCode: window.myFriendCode
                         myAvatar: ""
                         myBio: window.myBio || ""
+                        myRole: window.myRole
                         hasPendingRequests: friendRequestBadge.visible
                         onPageChanged: (page) => {
                             if (page === 0) {
-                                rightContentStack.currentIndex = 0; // 聊天
+                                rightContentStack.currentIndex = 0;
                             } else if (page === 1) {
-                                rightContentStack.currentIndex = 1; // 动态
+                                rightContentStack.currentIndex = 1;
+                            } else if (page === 3) {
+                                adminPanelDialog.open();
+                                return;
                             } else {
-                                rightContentStack.currentIndex = 2; // 我的
+                                rightContentStack.currentIndex = 2;
                             }
                         }
                         onShowFriendRequests: showFriendRequestsDialog.open()
+                        onOpenAdminPanel: adminPanelDialog.open()
                     }
 
                     // 右侧：内容区域（StackView 切换）
@@ -1085,6 +1105,15 @@ Window {
             }
         }
 
+        // --- 弹窗：管理员面板 ---
+        AdminPanel {
+            id: adminPanelDialog
+            window: window
+            func: func
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+        }
+
         // --- 弹窗：群组管理 ---
         GroupManage {
             id: groupManageDialog
@@ -1152,6 +1181,30 @@ Window {
                     }
                 });
             }
+        }
+
+        // --- 弹窗：被服务器断开 ---
+        Dialog {
+            id: disconnectDialog
+            property string reason: ""
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+            width: 300
+            title: "连接被断开"
+            standardButtons: Dialog.Ok
+            contentItem: Text { text: "原因: " + disconnectDialog.reason }
+        }
+
+        // --- 弹窗：被封禁 ---
+        Dialog {
+            id: bannedDialog
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+            width: 300
+            title: "账号被封禁"
+            standardButtons: Dialog.Ok
+            contentItem: Text { text: "你的账号已被封禁，无法使用此服务。" }
+            onAccepted: handleLogout()
         }
     }
 }

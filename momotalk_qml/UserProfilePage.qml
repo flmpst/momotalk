@@ -139,6 +139,42 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
             }
 
+            // 角色标识
+            Rectangle {
+                visible: userInfo.role === "admin"
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: roleLabel.width + 16
+                height: 20
+                radius: 10
+                color: "#FF8F00"
+                Text {
+                    id: roleLabel
+                    anchors.centerIn: parent
+                    text: "管理员"
+                    color: "white"
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+            }
+
+            // 封禁标识
+            Rectangle {
+                visible: userInfo.banned === true
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: bannedLabel.width + 16
+                height: 20
+                radius: 10
+                color: "#D32F2F"
+                Text {
+                    id: bannedLabel
+                    anchors.centerIn: parent
+                    text: "已封禁"
+                    color: "white"
+                    font.pixelSize: 12
+                    font.bold: true
+                }
+            }
+
             Text {
                 text: userInfo.bio || ""
                 font.pixelSize: 14
