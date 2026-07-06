@@ -6,6 +6,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:http/http.dart' as http;
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'models/chat_state.dart';
@@ -93,6 +94,13 @@ class MainWindow extends StatefulWidget {
 /// 主窗口状态类
 /// 管理全局状态变量和业务逻辑
 class _MainWindowState extends State<MainWindow> {
+  String get _deviceType {
+    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) return 'pc';
+    if (Platform.isAndroid) return MediaQuery.of(context).size.shortestSide >= 600 ? 'pad' : 'phone';
+    if (Platform.isIOS) return MediaQuery.of(context).size.shortestSide >= 600 ? 'pad' : 'phone';
+    return 'unknown';
+  }
+
   // 全局状态变量
   String serverUrl = "http://127.0.0.1:3000";
   String socketUrl = "ws://127.0.0.1:3000/ws";
@@ -318,7 +326,7 @@ class _MainWindowState extends State<MainWindow> {
       // 发送认证消息（含 device 字段用于多设备管理）
       final authMessage = jsonEncode({
         'event': 'auth',
-        'data': {'token': myToken, 'device': 'flutter'},
+        'data': {'token': myToken, 'device': _deviceType},
       });
       print('🏠 [MainWindow] WebSocket 发送: $authMessage');
       socket?.sink.add(authMessage);
