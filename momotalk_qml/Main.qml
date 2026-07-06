@@ -260,9 +260,12 @@ Window {
         url: window.socketUrl
         active: false
 
+        property int reconnectAttempt: 0
+
         onStatusChanged: (status) => {
             if (status === WebSocket.Open) {
                 console.log("✅ [Socket] 已连接: " + url);
+                socket.reconnectAttempt = 0;
                 sendTextMessage(JSON.stringify({
                     "event": "auth",
                     "data": {"token": window.myToken, "device": "qml"}
@@ -271,6 +274,26 @@ Window {
                 console.error("❌ [Socket] 错误: " + errorString);
             } else if (status === WebSocket.Closed) {
                 console.log("🔌 [Socket] 连接已关闭");
+                if (window.myToken && window.myToken !== "") {
+                    socket.reconnectAttempt++;
+                    var delay = Math.min(socket.reconnectAttempt, 5) * 2000;
+                    console.log("🔄 [Socket] " + delay/1000 + "秒后重连 (第" + socket.reconnectAttempt + "次)...");
+                    reconnectTimer.interval = delay;
+                    reconnectTimer.start();
+                }
+            }
+        }
+
+        Timer {
+            id: reconnectTimer
+            repeat: false
+            onTriggered: {
+                if (window.myToken && window.myToken !== "") {
+                    console.log("🔄 [Socket] 正在重连...");
+                    socket.active = false;
+                    socket.url = window.socketUrl;
+                    socket.active = true;
+                }
             }
         }
 
@@ -593,11 +616,12 @@ Window {
                                                                         groupManageDialog.groupCode = result.groupCode || "";
 
                                                                         groupManageDialog.announcement = result.announcement || "";
+                        groupManageDialog.isAdmin = result.isAdmin || result.role === "ADMIN" || result.role === "OWNER" || false;
+                        groupManageDialog.isOwner = result.role === "OWNER" || false;
 
-                                                                        groupManageDialog.isAdmin = result.isAdmin || false;
+                    }
 
-                                                                    }
-
+                        
                                                                 });
 
                             
@@ -682,13 +706,16 @@ Window {
                         } else {
                             groupManageDialog.groupCode = result.groupCode || "";
                             groupManageDialog.announcement = result.announcement || "";
-                            groupManageDialog.isAdmin = result.isAdmin || false;
+                            groupManageDialog.isAdmin = result.isAdmin || result.role === "ADMIN" || result.role === "OWNER" || false;
+                            groupManageDialog.isOwner = result.role === "OWNER" || false;
                         }
                     });
 
                     // 然后刷新成员列表
                     groupManageDialog.refreshMembers();
                 }
+            }
+        }
 
                 // --- 重点在这里：拦截物理返回键 ---
                 focus: true
@@ -949,6 +976,13 @@ Window {
                                     searchResultsModel.append({ type: "group", id: g.id, name: g.name, subtitle: "群组" });
                                 });
                             }
+                            if (result.messages) {
+                                result.messages.forEach(function(m) {
+                                    var sender = m.sender || {};
+                                    var senderName = sender.name || m.senderName || "?";
+                                    searchResultsModel.append({ type: "message", id: m.conversationId || m.id, name: m.content || "", subtitle: senderName + " · " + (m.createdAt || ""), extra: senderName });
+                                });
+                            }
                         });
                     }
                 }
@@ -1168,19 +1202,32 @@ Window {
                 });
             }
 
-            onDestroyGroup: {
-                func.destroyGroup(window.currentChatId, function(result) {
-                    if (result.error) {
-                        console.error("解散群组失败:", result.error);
-                    } else {
-                        groupManageDialog.close();
-                        window.currentChatId = "";
-                        window.currentChatName = "";
-                        window.currentChatType = "PRIVATE";
-                        func.loadContacts();
-                    }
-                });
-            }
+        onDestroyGroup: {
+            func.destroyGroup(window.currentChatId, function(result) {
+                if (result.error) {
+                    console.error("解散群组失败:", result.error);
+                } else {
+                    groupManageDialog.close();
+                    window.currentChatId = "";
+                    window.currentChatName = "";
+                    window.currentChatType = "PRIVATE";
+                    func.loadContacts();
+                }
+            });
+        }
+
+        onChangeMemberRole: (targetUserId, newRole) => {
+            var xhr = new XMLHttpRequest();
+            xhr.open("PUT", window.serverUrl + "/api/groups/" + window.currentChatId + "/role");
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
+                    groupManageDialog.refreshMembers();
+                }
+            };
+            xhr.send(JSON.stringify({"targetUserId": targetUserId, "role": newRole}));
+        }
         }
 
         // --- 弹窗：被服务器断开 ---

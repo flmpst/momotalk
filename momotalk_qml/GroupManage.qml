@@ -20,6 +20,7 @@ Dialog {
     property string groupCode: ""
     property string announcement: ""
     property bool isAdmin: false
+    property bool isOwner: false
     property string currentUserId: ""
     property var members: []
 
@@ -28,6 +29,7 @@ Dialog {
     signal destroyGroup()
     signal refreshMembers()
     signal updateAnnouncement(string announcement)
+    signal changeMemberRole(string targetUserId, string newRole)
 
     ColumnLayout {
         anchors.fill: parent
@@ -361,6 +363,31 @@ Dialog {
                                     }
 
                                     Item { Layout.fillWidth: true }
+
+                                    // 管理员/成员切换（仅群主操作）
+                                    Button {
+                                        text: modelData.isAdmin ? "取消管理" : "设为管理"
+                                        Layout.preferredWidth: 70
+                                        Layout.preferredHeight: 28
+                                        font.pixelSize: 11
+                                        visible: root.isOwner && !modelData.isAdmin !== undefined && modelData.userId !== root.currentUserId
+
+                                        contentItem: Text {
+                                            text: parent.text
+                                            color: modelData.isAdmin ? "#FF8F00" : window.primaryColor
+                                            horizontalAlignment: Text.AlignHCenter
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+
+                                        background: Rectangle {
+                                            radius: 6
+                                            color: parent.pressed ? Qt.lighter(window.surfaceColor, 1.5) : (parent.hovered ? Qt.lighter(window.surfaceColor, 1.8) : window.surfaceColor)
+                                            border.color: window.dividerColor
+                                            border.width: 1
+                                        }
+
+                                        onClicked: root.changeMemberRole(modelData.userId, modelData.isAdmin ? "MEMBER" : "ADMIN")
+                                    }
 
                                     // 踢人按钮（仅管理员显示，且不能踢自己）
                                     Button {

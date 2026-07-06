@@ -403,6 +403,13 @@ Page {
                     font.pixelSize: 10
                 }
                 Text {
+                    visible: model.isMe && model.read
+                    text: "✓✓ 已读"
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 3
+                    anchors.right: parent.right; anchors.rightMargin: 10
+                    color: Qt.rgba(1,1,1,0.5); font.pixelSize: 10
+                }
+                Text {
                     visible: model.isMe && model.failed
                     text: "发送失败 点击重试"
                     anchors.bottom: parent.bottom; anchors.bottomMargin: 3
@@ -619,6 +626,13 @@ Page {
                     anchors.bottom: parent.bottom; anchors.bottomMargin: 3
                     anchors.right: parent.right; anchors.rightMargin: 10
                     color: Qt.rgba(1,1,1,0.6); font.pixelSize: 10
+                }
+                Text {
+                    visible: model.isMe && model.read
+                    text: "✓✓ 已读"
+                    anchors.bottom: parent.bottom; anchors.bottomMargin: 3
+                    anchors.right: parent.right; anchors.rightMargin: 10
+                    color: Qt.rgba(1,1,1,0.5); font.pixelSize: 10
                 }
                 Text {
                     visible: model.isMe && model.failed

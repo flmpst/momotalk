@@ -573,14 +573,22 @@ Item {
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
                 var result = { users: unwrapResponse(xhr.responseText) || [], groups: [], messages: [] };
-                // load groups
                 var xhr2 = new XMLHttpRequest();
                 xhr2.open("GET", window.serverUrl + "/api/search?type=GROUP&q=" + q);
                 xhr2.setRequestHeader("Authorization", "Bearer " + window.myToken);
                 xhr2.onreadystatechange = function() {
                     if (xhr2.readyState === XMLHttpRequest.DONE && xhr2.status === 200) {
                         result.groups = unwrapResponse(xhr2.responseText) || [];
-                        if (callback) callback(result);
+                        var xhr3 = new XMLHttpRequest();
+                        xhr3.open("GET", window.serverUrl + "/api/search?type=MESSAGE&q=" + q);
+                        xhr3.setRequestHeader("Authorization", "Bearer " + window.myToken);
+                        xhr3.onreadystatechange = function() {
+                            if (xhr3.readyState === XMLHttpRequest.DONE && xhr3.status === 200) {
+                                result.messages = unwrapResponse(xhr3.responseText) || [];
+                                if (callback) callback(result);
+                            }
+                        };
+                        xhr3.send();
                     }
                 };
                 xhr2.send();
