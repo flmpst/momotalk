@@ -199,6 +199,15 @@ func (h *WSHub) kickSession(sessionID string) bool {
 	}
 	h.mu.Unlock()
 	if target != nil {
+		payload, _ := json.Marshal(map[string]interface{}{
+			"event": "disconnect",
+			"data":  map[string]string{"reason": "kicked"},
+		})
+		select {
+		case target.send <- payload:
+			time.Sleep(100 * time.Millisecond)
+		default:
+		}
 		target.conn.Close()
 		return true
 	}

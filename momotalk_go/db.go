@@ -166,14 +166,34 @@ func initDB() {
 		log.Fatal("Database schema error:", err)
 	}
 
-	migrations := []string{
-		"ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'user'",
-		"ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0",
-		"ALTER TABLE users ADD COLUMN banned_until DATETIME",
+	migrations := []struct {
+		col string
+		sql string
+	}{
+		{"role", "ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'user'"},
+		{"banned", "ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0"},
+		{"banned_until", "ALTER TABLE users ADD COLUMN banned_until DATETIME"},
 	}
-	for _, m := range migrations {
-		if _, err := db.Exec(m); err != nil {
-			log.Printf("[DB] migration note: %v", err)
+	// 查询已有列，跳过已存在的迁移
+	colRows, err := db.Query("PRAGMA table_info(users)")
+	if err == nil {
+		existing := map[string]bool{}
+		for colRows.Next() {
+			var cid int
+			var name, colType string
+			var notnull int
+			var dflt, pk interface{}
+			colRows.Scan(&cid, &name, &colType, &notnull, &dflt, &pk)
+			existing[name] = true
+		}
+		colRows.Close()
+		for _, m := range migrations {
+			if existing[m.col] {
+				continue
+			}
+			if _, err := db.Exec(m.sql); err != nil {
+				log.Printf("[DB] migration note: %v", err)
+			}
 		}
 	}
 
