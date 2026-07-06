@@ -168,7 +168,8 @@ Rectangle {
             MenuButton { icon: "💬"; label: "聊天"; pageIndex: 0 }
             MenuButton { icon: "📰"; label: "动态"; pageIndex: 1 }
             MenuButton { icon: "👤"; label: "我的"; pageIndex: 2 }
-            MenuButton { icon: "⚙️"; label: "管理"; pageIndex: 3; btnVisible: root.myRole === "admin" }
+            MenuButton { icon: "📱"; label: "设备"; pageIndex: 3 }
+            MenuButton { icon: "⚙️"; label: "管理"; pageIndex: 4; btnVisible: root.myRole === "admin" }
 
             // 弹簧：如果后续有更多按钮，可以把它们往上顶
             Item { Layout.fillHeight: true }

@@ -529,6 +529,9 @@ Window {
                             } else if (page === 1) {
                                 rightContentStack.currentIndex = 1;
                             } else if (page === 3) {
+                                deviceManageDialog.open();
+                                return;
+                            } else if (page === 4) {
                                 adminPanelDialog.open();
                                 return;
                             } else {
@@ -1137,6 +1140,14 @@ Window {
                     }
                 });
             }
+        }
+
+        // --- 弹窗：设备管理 ---
+        DeviceManage {
+            id: deviceManageDialog
+            window: window
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
         }
 
         // --- 弹窗：管理员面板 ---
