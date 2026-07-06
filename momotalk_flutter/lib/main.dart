@@ -441,6 +441,7 @@ class _MainWindowState extends State<MainWindow> {
       } else if (eventType == 'disconnect') {
         final reason = data['reason'] ?? 'unknown';
         print('🔌 [WS] 被服务器断开: $reason');
+        myToken = '';
         socket?.sink.close();
         if (mounted) {
           showDialog(

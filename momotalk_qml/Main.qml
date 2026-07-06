@@ -424,6 +424,7 @@ Window {
                 } else if (eventType === "disconnect") {
                     var reason = payload.reason || "unknown";
                     console.log("🔌 [Socket] 被服务器断开:", reason);
+                    window.myToken = "";
                     disconnectDialog.reason = reason;
                     disconnectDialog.open();
                 } else if (eventType === "error") {
