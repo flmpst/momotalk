@@ -126,12 +126,16 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 		dur = req.Duration
 	}
 
-	if parts[1] == "unban" || dur == "" {
+	if parts[1] == "unban" {
 		db.Exec("UPDATE users SET banned=0, banned_until=NULL WHERE id=?", targetID)
 		log.Printf("[Admin] unbanned: user=%s by %s", targetID, userID)
 		jsonResponse(w, 200, map[string]interface{}{"userId": targetID, "banned": false})
-	} else {
-		var until string
+		return
+	}
+
+	isPermanent := dur == ""
+	var until string
+	if !isPermanent {
 		switch strings.ToUpper(dur) {
 		case "1H", "1h":
 			until = time.Now().UTC().Add(1 * time.Hour).Format(time.RFC3339)
@@ -144,22 +148,35 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 		default:
 			until = time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339)
 		}
-		_, err := db.Exec("UPDATE users SET banned=1, banned_until=? WHERE id=?", until, targetID)
-		if err != nil {
-			jsonError(w, 500, "INTERNAL_ERROR", err.Error())
-			return
-		}
-		log.Printf("[Admin] banned: user=%s until=%s by %s", targetID, until, userID)
-
-		hub.mu.RLock()
-		sessions := hub.sessions[targetID]
-		hub.mu.RUnlock()
-		for _, s := range sessions {
-			hub.gracefulKick(s)
-		}
-
-		jsonResponse(w, 200, map[string]interface{}{"userId": targetID, "banned": true, "bannedUntil": until})
 	}
+	_, err := db.Exec("UPDATE users SET banned=1, banned_until=? WHERE id=?", until, targetID)
+	if err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	log.Printf("[Admin] banned: user=%s until=%s by %s", targetID, until, userID)
+
+	hub.mu.RLock()
+	sessions := hub.sessions[targetID]
+	hub.mu.RUnlock()
+	for _, s := range sessions {
+		hub.gracefulKick(s)
+	}
+
+	// 永久封禁时删除与该用户的私聊会话（临时封禁保留聊天记录）
+	if isPermanent {
+		rows, _ := db.Query("SELECT DISTINCT id FROM conversations WHERE type='PRIVATE' AND (user_id=? OR id IN (SELECT id FROM conversations WHERE user_id=? AND type='PRIVATE'))", targetID, targetID)
+		if rows != nil {
+			for rows.Next() {
+				var cid string
+				rows.Scan(&cid)
+				db.Exec("DELETE FROM conversations WHERE id=?", cid)
+			}
+			rows.Close()
+		}
+	}
+
+	jsonResponse(w, 200, map[string]interface{}{"userId": targetID, "banned": true, "bannedUntil": until})
 }
 
 func handleAdminSessions(w http.ResponseWriter, r *http.Request) {

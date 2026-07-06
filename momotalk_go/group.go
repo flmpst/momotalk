@@ -188,6 +188,42 @@ func handleGetGroupMembers(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, 200, result)
 }
 
+func handleChangeMemberRole(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/groups/"), "/")
+	groupID := parts[0]
+	var role string
+	db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&role)
+	if role != "OWNER" {
+		jsonError(w, 403, "NOT_OWNER", "only the owner can change member roles")
+		return
+	}
+	var req struct {
+		TargetUserID string `json:"targetUserId"`
+		Role         string `json:"role"`
+	}
+	if err := decodeJSON(r, &req); err != nil || (req.Role != "ADMIN" && req.Role != "MEMBER") {
+		jsonError(w, 400, "INVALID_PARAMS", "role must be ADMIN or MEMBER")
+		return
+	}
+	if req.TargetUserID == userID {
+		jsonError(w, 400, "SELF_ROLE", "cannot change your own role")
+		return
+	}
+	result, err := db.Exec("UPDATE group_members SET role=? WHERE group_id=? AND user_id=?", req.Role, groupID, req.TargetUserID)
+	if err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", err.Error())
+		return
+	}
+	affected, _ := result.RowsAffected()
+	if affected == 0 {
+		jsonError(w, 404, "USER_NOT_FOUND", "member not found in group")
+		return
+	}
+	log.Printf("[Group] role changed: group=%s target=%s role=%s by %s", groupID, req.TargetUserID, req.Role, userID)
+	jsonResponse(w, 200, map[string]interface{}{"groupId": groupID, "targetUserId": req.TargetUserID, "role": req.Role})
+}
+
 func handleUpdateAnnouncement(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/groups/"), "/")

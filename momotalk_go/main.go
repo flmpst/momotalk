@@ -121,6 +121,8 @@ func main() {
 			handleGetGroupMembers(w, r)
 		} else if len(parts) >= 2 && parts[1] == "announcement" {
 			handleUpdateAnnouncement(w, r)
+		} else if len(parts) >= 2 && parts[1] == "role" {
+			handleChangeMemberRole(w, r)
 		} else {
 			handleGetGroupInfo(w, r)
 		}

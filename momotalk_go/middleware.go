@@ -95,10 +95,27 @@ type rateEntry struct {
 }
 
 func newRateLimiter(rate, burst int) *rateLimiter {
-	return &rateLimiter{
+	rl := &rateLimiter{
 		visitors: make(map[string]*rateEntry),
 		rate:     rate,
 		burst:    burst,
+	}
+	go rl.startCleanup()
+	return rl
+}
+
+func (rl *rateLimiter) startCleanup() {
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for range ticker.C {
+		rl.mu.Lock()
+		now := time.Now()
+		for key, e := range rl.visitors {
+			if now.Sub(e.last) > 10*time.Minute {
+				delete(rl.visitors, key)
+			}
+		}
+		rl.mu.Unlock()
 	}
 }
 
