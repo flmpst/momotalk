@@ -173,6 +173,7 @@ func initDB() {
 		{"role", "ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'user'"},
 		{"banned", "ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0"},
 		{"banned_until", "ALTER TABLE users ADD COLUMN banned_until DATETIME"},
+		{"token_version", "ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0"},
 	}
 	// 查询已有列，跳过已存在的迁移
 	colRows, err := db.Query("PRAGMA table_info(users)")

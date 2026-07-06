@@ -75,6 +75,17 @@ class UiMessage {
 
   /// 从服务器消息创建UiMessage
   factory UiMessage.fromServerMessage(Map<String, dynamic> serverMessage) {
+    // 将服务器UTC时间转为本地时间
+    String localTime(String? t) {
+      if (t == null || t.isEmpty) return '';
+      try {
+        return DateTime.parse(t).toLocal().toIso8601String();
+      } catch (_) {
+        return t;
+      }
+    }
+    final serverTime = localTime(serverMessage['time'] as String?);
+    final serverCreated = localTime(serverMessage['createdAt'] as String?);
     // 优先使用已解析的body字段（在_handleNewMessage和_loadHistory中已经解析过）
     final body = serverMessage['body'];
     
@@ -89,7 +100,7 @@ class UiMessage {
         'senderId': serverMessage['senderId'] ?? '',
         'senderName': serverMessage['senderName'] ?? '',
         'isMe': serverMessage['isMe'] ?? false,
-        'time': serverMessage['time'] ?? serverMessage['createdAt'] ?? '',
+        'time': serverTime.isNotEmpty ? serverTime : serverCreated,
         'chatType': serverMessage['chatType'] ?? 'PRIVATE',
         'files': serverMessage['files'] ?? [],
         'mimes': serverMessage['mimes'] ?? [],
@@ -116,7 +127,7 @@ class UiMessage {
       'senderId': serverMessage['senderId'] ?? '',
       'senderName': serverMessage['senderName'] ?? '',
       'isMe': serverMessage['isMe'] ?? false,
-      'time': serverMessage['time'] ?? serverMessage['createdAt'] ?? '',
+      'time': serverTime.isNotEmpty ? serverTime : serverCreated,
       'chatType': serverMessage['chatType'] ?? 'PRIVATE',
       'files': contentData['files'] ?? [],
       'mimes': contentData['mimes'] ?? [],

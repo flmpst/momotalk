@@ -49,7 +49,7 @@ func handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 		COALESCE(last_seen,''), COALESCE(created_at,'')
 		FROM users ORDER BY created_at DESC`)
 	if err != nil {
-		jsonError(w, 500, "INTERNAL_ERROR", err.Error())
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to query users")
 		return
 	}
 	defer rows.Close()
@@ -91,7 +91,7 @@ func handleAdminRoleChange(w http.ResponseWriter, r *http.Request) {
 
 	result, err := db.Exec("UPDATE users SET role=? WHERE id=?", req.Role, targetID)
 	if err != nil {
-		jsonError(w, 500, "INTERNAL_ERROR", err.Error())
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to update role")
 		return
 	}
 	affected, _ := result.RowsAffected()
@@ -155,7 +155,7 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err := db.Exec("UPDATE users SET banned=1, banned_until=? WHERE id=?", until, targetID)
 	if err != nil {
-		jsonError(w, 500, "INTERNAL_ERROR", err.Error())
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to ban user")
 		return
 	}
 	log.Printf("[Admin] banned: user=%s until=%s by %s", targetID, until, userID)

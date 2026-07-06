@@ -33,7 +33,7 @@ func handleFriendList(w http.ResponseWriter, r *http.Request) {
 	rows, err := db.Query(`SELECT u.id, u.name, COALESCE(u.avatar,''), COALESCE(u.bio,''), u.friend_code
 		FROM contacts c JOIN users u ON c.friend_id = u.id WHERE c.owner_id = ?`, userID)
 	if err != nil {
-		jsonError(w, 500, "INTERNAL_ERROR", err.Error())
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to query friends")
 		return
 	}
 	defer rows.Close()

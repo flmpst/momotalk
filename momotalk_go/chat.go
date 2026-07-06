@@ -165,6 +165,10 @@ func handleSendMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "INVALID_PARAMS", "conversation ID and content required")
 		return
 	}
+	if len(req.Content) > maxMessageLen {
+		jsonError(w, 400, "CONTENT_TOO_LONG", "message too long (max 5000)")
+		return
+	}
 
 	if req.MessageType == "" {
 		req.MessageType = "TEXT"

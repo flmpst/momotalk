@@ -22,6 +22,10 @@ func handleCreateGroup(w http.ResponseWriter, r *http.Request) {
 	if req.Name == "" {
 		req.Name = "New Group"
 	}
+	if len(req.Name) > maxNameLen {
+		jsonError(w, 400, "INVALID_NAME", "group name too long (max 32)")
+		return
+	}
 	groupID := genID()
 	groupCode := genGroupCode()
 	tx, err := db.Begin()
@@ -253,7 +257,7 @@ func handleChangeMemberRole(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := db.Exec("UPDATE group_members SET role=? WHERE group_id=? AND user_id=?", req.Role, groupID, req.TargetUserID)
 	if err != nil {
-		jsonError(w, 500, "INTERNAL_ERROR", err.Error())
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to update member role")
 		return
 	}
 	affected, _ := result.RowsAffected()
@@ -279,6 +283,10 @@ func handleUpdateAnnouncement(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
+		return
+	}
+	if len(req.Announcement) > maxAnnounceLen {
+		jsonError(w, 400, "INVALID_ANNOUNCEMENT", "announcement too long (max 1000)")
 		return
 	}
 	db.Exec("UPDATE groups_table SET announcement=? WHERE id=?", req.Announcement, groupID)

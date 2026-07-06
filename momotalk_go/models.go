@@ -1,17 +1,18 @@
 package main
 
 type User struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Password    string `json:"-"`
-	FriendCode  string `json:"friendCode"`
-	Avatar      string `json:"avatar,omitempty"`
-	Bio         string `json:"bio,omitempty"`
-	Role        string `json:"role,omitempty"`
-	Banned      bool   `json:"banned"`
-	BannedUntil string `json:"bannedUntil,omitempty"`
-	LastSeen    string `json:"lastSeen,omitempty"`
-	CreatedAt   string `json:"createdAt,omitempty"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Password     string `json:"-"`
+	FriendCode   string `json:"friendCode"`
+	Avatar       string `json:"avatar,omitempty"`
+	Bio          string `json:"bio,omitempty"`
+	Role         string `json:"role,omitempty"`
+	Banned       bool   `json:"banned"`
+	BannedUntil  string `json:"bannedUntil,omitempty"`
+	LastSeen     string `json:"lastSeen,omitempty"`
+	CreatedAt    string `json:"createdAt,omitempty"`
+	TokenVersion int    `json:"-"`
 }
 
 type Peer struct {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -38,12 +39,22 @@ func notifyFriendsStatus(userID string, online bool) {
 	}
 }
 
+const (
+	maxWSMessageSize = 65536
+	maxSessionsPerUser = 10
+)
 var upgrader = websocket.Upgrader{CheckOrigin: checkWebSocketOrigin}
 
 func handleWebSocket(w http.ResponseWriter, r *http.Request) {
+	upgrader.ReadBufferSize = 4096
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
+	}
+
+	userIP := r.RemoteAddr
+	if idx := strings.LastIndex(userIP, ":"); idx != -1 {
+		userIP = userIP[:idx]
 	}
 
 	session := &SessionInfo{
@@ -63,6 +74,9 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
 				break
+			}
+			if len(msg) > maxWSMessageSize {
+				continue
 			}
 			var data map[string]interface{}
 			if err := json.Unmarshal(msg, &data); err != nil {
@@ -111,6 +125,15 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				session.UserID = userID
 				session.Device = device
 				existing := hub.getUserSessions(userID)
+				if len(existing) >= maxSessionsPerUser {
+					select {
+					case session.send <- wsEvent("error", map[string]string{"reason": "too many sessions"}):
+					default:
+					}
+					time.Sleep(100 * time.Millisecond)
+					conn.Close()
+					return
+				}
 				for _, es := range existing {
 					if es.Device == device {
 						hub.gracefulKick(es)

@@ -36,6 +36,15 @@ func authenticate(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		userID, _ := claims["userId"].(string)
+		tokenVersion, _ := claims["tokenVersion"].(float64)
+		if tokenVersion > 0 {
+			var currentVersion int
+			db.QueryRow("SELECT COALESCE(token_version,0) FROM users WHERE id=?", userID).Scan(&currentVersion)
+			if int(tokenVersion) != currentVersion {
+				jsonError(w, 401, "TOKEN_REVOKED", "token has been revoked")
+				return
+			}
+		}
 		ctx := context.WithValue(r.Context(), userKey, userID)
 		next(w, r.WithContext(ctx))
 	}
@@ -79,11 +88,11 @@ func (rw *responseWriter) WriteHeader(code int) {
 }
 
 func checkWebSocketOrigin(r *http.Request) bool {
-	if corsOrigin == "*" {
-		return true
-	}
 	origin := r.Header.Get("Origin")
-	return origin == corsOrigin || origin == ""
+	if origin == "" {
+		return false
+	}
+	return corsOrigin == "" || origin == corsOrigin
 }
 
 type rateLimiter struct {
@@ -150,8 +159,8 @@ var authLimiter = newRateLimiter(5, 10)
 func rateLimit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip := r.RemoteAddr
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			ip = strings.Split(xff, ",")[0]
+		if idx := strings.LastIndex(ip, ":"); idx != -1 {
+			ip = ip[:idx]
 		}
 		key := ip + ":" + r.URL.Path
 		if !authLimiter.allow(key) {

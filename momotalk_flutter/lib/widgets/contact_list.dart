@@ -82,37 +82,9 @@ class _ContactListState extends State<ContactList> {
                 ),
               ),
 
-              // Logout Button (mobile only)
-              if (widget.isMobile)
-                Positioned(
-                  right: 52,
-                  top: 19,
-                  child: GestureDetector(
-                    onTap: widget.onLogout,
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryLight(context),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white),
-                      ),
-                      child: const Center(
-                        child: Text(
-                          '×',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
               // Theme Mode Button (System/Light/Dark)
               Positioned(
-                right: widget.isMobile ? 75 : 52,
+                right: 52,
                 top: 19,
                 child: GestureDetector(
                   onTap: widget.onToggleTheme,

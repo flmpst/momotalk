@@ -26,6 +26,10 @@ func handleCreatePost(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "EMPTY_CONTENT", "content required")
 		return
 	}
+	if len(req.Content) > maxContentLen {
+		jsonError(w, 400, "CONTENT_TOO_LONG", "content too long (max 5000)")
+		return
+	}
 	channel := req.Channel
 	if channel == "" {
 		channel = "PUBLIC"
@@ -201,6 +205,10 @@ func handlePostComments(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := decodeJSON(r, &req); err != nil || req.Content == "" {
 			jsonError(w, 400, "EMPTY_CONTENT", "comment content required")
+			return
+		}
+		if len(req.Content) > maxCommentLen {
+			jsonError(w, 400, "CONTENT_TOO_LONG", "comment too long (max 2000)")
 			return
 		}
 		commentID := genID()

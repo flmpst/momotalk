@@ -22,6 +22,7 @@ class ChatPage extends StatefulWidget {
   final String serverUrl;
   final String token;
   final void Function(String text)? onForward;
+  final ValueNotifier<int>? refreshNotifier;
 
   const ChatPage({
     Key? key,
@@ -37,6 +38,7 @@ class ChatPage extends StatefulWidget {
     this.serverUrl = '',
     this.token = '',
     this.onForward,
+    this.refreshNotifier,
   }) : super(key: key);
 
   @override
@@ -52,14 +54,47 @@ class ChatPageState extends State<ChatPage> {
   final List<String> _pendingFiles = [];
   String _pendingVideo = '';
   Timer? _typingTimer;
+  bool _showScrollDown = false;
+
+  bool get _isNearBottom {
+    if (!_scrollController.hasClients) return true;
+    final pos = _scrollController.position;
+    return pos.maxScrollExtent - pos.pixels < 150;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.refreshNotifier?.addListener(_onMessagesChanged);
+    _scrollController.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tryScrollToBottom());
+  }
+
+  void _tryScrollToBottom() {
+    if (!mounted) return;
+    if (_scrollController.hasClients) {
+      _scrollToBottom();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _tryScrollToBottom());
+    }
+  }
 
   @override
   void dispose() {
+    widget.refreshNotifier?.removeListener(_onMessagesChanged);
+    _scrollController.removeListener(_onScroll);
     _typingTimer?.cancel();
     _messageController.dispose();
     _focusNode.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    final show = !_isNearBottom;
+    if (show != _showScrollDown) {
+      setState(() => _showScrollDown = show);
+    }
   }
 
   void _scrollToBottom() {
@@ -194,17 +229,12 @@ class ChatPageState extends State<ChatPage> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    // 监听消息列表变化，自动滚动到底部
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scrollToBottom();
-    });
-  }
-
-  @override
   void didUpdateWidget(ChatPage oldWidget) {
       super.didUpdateWidget(oldWidget);
+      if (oldWidget.refreshNotifier != widget.refreshNotifier) {
+        oldWidget.refreshNotifier?.removeListener(_onMessagesChanged);
+        widget.refreshNotifier?.addListener(_onMessagesChanged);
+      }
       // 当消息列表更新时，自动滚动到底部
       if (widget.modelData.length != oldWidget.modelData.length) {
         // 延迟滚动，确保列表完全渲染后再滚动
@@ -214,6 +244,23 @@ class ChatPageState extends State<ChatPage> {
           }
         });
       }
+  }
+
+  void _onMessagesChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _scheduleScrollToBottom();
+  }
+
+  void _scheduleScrollToBottom() {
+    Future.delayed(const Duration(milliseconds: 50), () {
+      if (!mounted) return;
+      if (_scrollController.hasClients) {
+        if (_isNearBottom) _scrollToBottom();
+      } else {
+        _scheduleScrollToBottom();
+      }
+    });
   }
 
   void _handleSend() async {
@@ -874,6 +921,12 @@ class ChatPageState extends State<ChatPage> {
           ),
         ],
       ),
+      floatingActionButton: _showScrollDown
+          ? FloatingActionButton.small(
+              onPressed: _scrollToBottom,
+              child: const Icon(Icons.arrow_downward),
+            )
+          : null,
     );
   }
 }

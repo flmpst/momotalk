@@ -7,8 +7,6 @@ import 'package:http/http.dart' as http;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
-import 'dart:math';
-
 import 'models/chat_state.dart';
 import 'models/ui_message.dart';
 import 'pages/server_select_page.dart';
@@ -121,6 +119,7 @@ class _MainWindowState extends State<MainWindow> {
   // ACK 跟踪：clientMsgId -> msgIndex
   final Map<String, int> _pendingAcks = {};
   static const int _ackTimeoutSeconds = 5;
+  final ValueNotifier<int> _messageRefreshNotifier = ValueNotifier<int>(0);
 
   // Timeline 页面引用
   final GlobalKey<TimelinePageState> _timelineKey = GlobalKey<TimelinePageState>();
@@ -135,6 +134,7 @@ class _MainWindowState extends State<MainWindow> {
   final List<Timer> _pendingTimers = [];
   int _wsReconnectAttempt = 0;
   bool _wsClosing = false;
+  int _clientMsgSeq = 0;
 
   // 响应式判断
   bool get isMobile => MediaQuery.of(context).size.width < 600;
@@ -569,6 +569,7 @@ class _MainWindowState extends State<MainWindow> {
       setState(() {
         messages.add(UiMessage.fromServerMessage(msgData));
       });
+      _messageRefreshNotifier.value++;
     }
 
     // 刷新会话列表
@@ -592,6 +593,7 @@ class _MainWindowState extends State<MainWindow> {
       setState(() {
         messages[idx] = messages[idx].copyWith(sending: false, failed: false);
       });
+      _messageRefreshNotifier.value++;
       _chatPageKey.currentState?.scrollToBottom();
     }
   }
@@ -616,8 +618,9 @@ class _MainWindowState extends State<MainWindow> {
       }
     } catch (_) {}
 
-    // 生成 clientMsgId 用于 ACK 匹配
-    final clientMsgId = '${DateTime.now().millisecondsSinceEpoch}_${Random().nextInt(999999)}';
+    // 生成 clientMsgId 用于 ACK 匹配（递增序号确保唯一）
+    _clientMsgSeq++;
+    final clientMsgId = '${DateTime.now().millisecondsSinceEpoch}_$_clientMsgSeq';
 
     // 创建 UiMessage 对象（发送中状态）
     final uiMessage = UiMessage.create(
@@ -639,6 +642,7 @@ class _MainWindowState extends State<MainWindow> {
     setState(() {
       messages.add(uiMessage);
     });
+    _messageRefreshNotifier.value++;
 
     // 通过 WebSocket 发送，等待 ACK
     if (socket != null) {
@@ -658,14 +662,15 @@ class _MainWindowState extends State<MainWindow> {
       ackTimer = Timer(const Duration(seconds: _ackTimeoutSeconds), () {
         _pendingTimers.remove(ackTimer);
         if (!mounted) return;
-        if (_pendingAcks.containsKey(clientMsgId)) {
-          _pendingAcks.remove(clientMsgId);
-          if (msgIndex < messages.length) {
-            setState(() {
-              messages[msgIndex] = messages[msgIndex].copyWith(sending: false, failed: true);
-            });
+          if (_pendingAcks.containsKey(clientMsgId)) {
+            _pendingAcks.remove(clientMsgId);
+            if (msgIndex < messages.length) {
+              setState(() {
+                messages[msgIndex] = messages[msgIndex].copyWith(sending: false, failed: true);
+              });
+              _messageRefreshNotifier.value++;
+            }
           }
-        }
       });
       _pendingTimers.add(ackTimer!);
     } else {
@@ -933,6 +938,7 @@ class _MainWindowState extends State<MainWindow> {
         }));
       }
     });
+    _messageRefreshNotifier.value++;
   }
 
   @override
@@ -1134,6 +1140,7 @@ class _MainWindowState extends State<MainWindow> {
                               onTyping: _sendTyping,
                           onForward: _forwardMessage,
                               typingUserName: _typingUserName,
+                              refreshNotifier: _messageRefreshNotifier,
                             ),
                     ),
                   ],
@@ -1206,7 +1213,7 @@ class _MainWindowState extends State<MainWindow> {
         top: true,
         bottom: false,
         child: IndexedStack(
-        index: currentPage,
+        index: currentPage < 3 ? currentPage : 0,
         children: [
           _buildMobileContactList(cs),
           _buildMobileTimeline(),
@@ -1253,43 +1260,61 @@ class _MainWindowState extends State<MainWindow> {
         currentIndex: currentPage < 3 ? currentPage : 0,
         onTap: _handleMobileNav,
         type: BottomNavigationBarType.fixed,
-        items: [
-          const BottomNavigationBarItem(icon: Icon(Icons.chat), label: '聊天'),
-          const BottomNavigationBarItem(icon: Icon(Icons.dynamic_feed), label: '动态'),
-          const BottomNavigationBarItem(icon: Icon(Icons.person), label: '我的'),
-          BottomNavigationBarItem(
-            icon: PopupMenuButton<int>(
-              icon: const Icon(Icons.more_horiz),
-              onSelected: (i) => _handleMobileNav(i),
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 3, child: Text('设备管理')),
-                if (myRole == 'admin')
-                  const PopupMenuItem(value: 4, child: Text('管理面板')),
-                const PopupMenuDivider(),
-                const PopupMenuItem(value: 5, child: Text('退出登录')),
-              ],
-            ),
-            label: '更多',
-          ),
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.chat), label: '聊天'),
+          BottomNavigationBarItem(icon: Icon(Icons.dynamic_feed), label: '动态'),
+          BottomNavigationBarItem(icon: Icon(Icons.person), label: '我的'),
+          BottomNavigationBarItem(icon: Icon(Icons.more_horiz), label: '更多'),
         ],
       ),
     );
   }
 
   void _handleMobileNav(int i) {
-    switch (i) {
-      case 3:
-        _showDeviceManage();
-        break;
-      case 4:
-        _showAdminPanel();
-        break;
-      case 5:
-        _handleLogout();
-        break;
-      default:
-        setState(() => currentPage = i);
+    if (i == 3) {
+      _showMobileMoreMenu();
+      return;
     }
+    setState(() => currentPage = i);
+  }
+
+  void _showMobileMoreMenu() {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.devices),
+              title: const Text('设备管理'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _showDeviceManage();
+              },
+            ),
+            if (myRole == 'admin')
+              ListTile(
+                leading: const Icon(Icons.admin_panel_settings),
+                title: const Text('管理面板'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showAdminPanel();
+                },
+              ),
+            const Divider(),
+            ListTile(
+              leading: Icon(Icons.logout, color: AppColors.error(context)),
+              title: Text('退出登录', style: TextStyle(color: AppColors.error(context))),
+              onTap: () {
+                Navigator.pop(ctx);
+                _handleLogout();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildMobileContactList(ChatState cs) {
@@ -1301,7 +1326,7 @@ class _MainWindowState extends State<MainWindow> {
       themeMode: cs.themeMode,
       onPinToggle: _togglePin,
       onMuteToggle: _toggleMute,
-      onUserSelected: (id, name, contact) {
+      onUserSelected: (id, name, contact) async {
         final chatType = contact['type'] ?? 'PRIVATE';
         setState(() {
           currentChatId = id;
@@ -1309,7 +1334,8 @@ class _MainWindowState extends State<MainWindow> {
           currentChatType = chatType;
           messages.clear();
         });
-        _loadHistory(id, chatType);
+        await _loadHistory(id, chatType);
+        if (!mounted) return;
         _markAsRead(contact['convId']);
         Navigator.push(
           context,
@@ -1329,9 +1355,12 @@ class _MainWindowState extends State<MainWindow> {
               onTyping: _sendTyping,
               onForward: _forwardMessage,
               typingUserName: _typingUserName,
+              refreshNotifier: _messageRefreshNotifier,
             ),
           ),
         );
+        // 触发 ChatPage 刷新，确保新页面滚到底
+        Future.microtask(() => _messageRefreshNotifier.value++);
       },
       onSearch: _showSearchDialog,
       onAddContact: _showAddContactDialog,

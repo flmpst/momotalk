@@ -55,6 +55,10 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "INVALID_PARAMS", "username and password required")
 		return
 	}
+	if len(req.Name) > maxNameLen {
+		jsonError(w, 400, "INVALID_NAME", "username too long (max 32)")
+		return
+	}
 	if len(req.Password) < 8 {
 		jsonError(w, 400, "WEAK_PASSWORD", "password must be at least 8 characters")
 		return
@@ -100,8 +104,8 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var user User
-	err := db.QueryRow("SELECT id, name, password, friend_code, COALESCE(role,'user'), COALESCE(banned,0), COALESCE(banned_until,'') FROM users WHERE name=?", req.Name).
-		Scan(&user.ID, &user.Name, &user.Password, &user.FriendCode, &user.Role, &user.Banned, &user.BannedUntil)
+	err := db.QueryRow("SELECT id, name, password, friend_code, COALESCE(role,'user'), COALESCE(banned,0), COALESCE(banned_until,''), COALESCE(token_version,0) FROM users WHERE name=?", req.Name).
+		Scan(&user.ID, &user.Name, &user.Password, &user.FriendCode, &user.Role, &user.Banned, &user.BannedUntil, &user.TokenVersion)
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(req.Password)) != nil {
 		jsonError(w, 401, "AUTH_FAILED", "invalid username or password")
 		return
@@ -120,15 +124,21 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	now := time.Now()
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"userId": user.ID, "exp": time.Now().Add(30 * 24 * time.Hour).Unix(),
+		"userId":        user.ID,
+		"tokenVersion":  user.TokenVersion,
+		"exp":           now.Add(30 * 24 * time.Hour).Unix(),
+		"iat":           now.Unix(),
+		"iss":           "momotalk",
+		"jti":           genID(),
 	})
 	tokenStr, err := token.SignedString(jwtSecret)
 	if err != nil {
 		jsonError(w, 500, "INTERNAL_ERROR", "failed to sign token")
 		return
 	}
-	log.Printf("[Auth] login: %s role=%s", user.Name, user.Role)
+	log.Printf("[Auth] login: id=%s role=%s", user.ID, user.Role)
 	jsonResponse(w, 200, map[string]string{"id": user.ID, "name": user.Name, "token": tokenStr, "friendCode": user.FriendCode, "role": user.Role})
 }
 
@@ -147,10 +157,11 @@ func handleGetMe(w http.ResponseWriter, r *http.Request) {
 func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	var req struct {
-		Name     *string `json:"name"`
-		Bio      *string `json:"bio"`
-		Avatar   *string `json:"avatar"`
-		Password *string `json:"password"`
+		Name           *string `json:"name"`
+		Bio            *string `json:"bio"`
+		Avatar         *string `json:"avatar"`
+		Password       *string `json:"password"`
+		CurrentPassword *string `json:"currentPassword"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
@@ -159,10 +170,18 @@ func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	sets := []string{}
 	args := []interface{}{}
 	if req.Name != nil {
+		if len(*req.Name) == 0 || len(*req.Name) > maxNameLen {
+			jsonError(w, 400, "INVALID_NAME", "name must be 1-32 characters")
+			return
+		}
 		sets = append(sets, "name=?")
 		args = append(args, *req.Name)
 	}
 	if req.Bio != nil {
+		if len(*req.Bio) > maxBioLen {
+			jsonError(w, 400, "INVALID_BIO", "bio too long (max 200)")
+			return
+		}
 		sets = append(sets, "bio=?")
 		args = append(args, *req.Bio)
 	}
@@ -171,6 +190,19 @@ func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 		args = append(args, *req.Avatar)
 	}
 	if req.Password != nil && strings.TrimSpace(*req.Password) != "" {
+		if req.CurrentPassword == nil || *req.CurrentPassword == "" {
+			jsonError(w, 400, "NEED_CURRENT_PASSWORD", "current password required to change password")
+			return
+		}
+		var currentHash string
+		if err := db.QueryRow("SELECT password FROM users WHERE id=?", userID).Scan(&currentHash); err != nil {
+			jsonError(w, 500, "INTERNAL_ERROR", "failed to verify current password")
+			return
+		}
+		if bcrypt.CompareHashAndPassword([]byte(currentHash), []byte(*req.CurrentPassword)) != nil {
+			jsonError(w, 403, "WRONG_PASSWORD", "current password is incorrect")
+			return
+		}
 		if len(*req.Password) < 8 {
 			jsonError(w, 400, "WEAK_PASSWORD", "password must be at least 8 characters")
 			return
@@ -195,6 +227,7 @@ func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	var user User
 	db.QueryRow("SELECT id, name, COALESCE(avatar,''), COALESCE(bio,''), friend_code, COALESCE(role,'user'), COALESCE(banned,0), COALESCE(banned_until,''), COALESCE(last_seen,''), COALESCE(created_at,'') FROM users WHERE id=?", userID).
 		Scan(&user.ID, &user.Name, &user.Avatar, &user.Bio, &user.FriendCode, &user.Role, &user.Banned, &user.BannedUntil, &user.LastSeen, &user.CreatedAt)
+	log.Printf("[Auth] profile updated: user=%s", userID)
 	jsonResponse(w, 200, user)
 }
 

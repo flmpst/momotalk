@@ -38,10 +38,18 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func escapeLike(s string) string {
+	s = strings.ReplaceAll(s, "\\", "\\\\")
+	s = strings.ReplaceAll(s, "%", "\\%")
+	s = strings.ReplaceAll(s, "_", "\\_")
+	return s
+}
+
 func handleSearchUsersImpl(w http.ResponseWriter, q string, limit int) {
+	p := "%" + escapeLike(q) + "%"
 	rows, err := db.Query(`SELECT id, name, COALESCE(avatar,''), COALESCE(bio,''), friend_code
 		FROM users WHERE name LIKE ? OR friend_code LIKE ? LIMIT ?`,
-		"%"+q+"%", "%"+q+"%", limit)
+		p, p, limit)
 	if err != nil {
 		jsonResponse(w, 200, []interface{}{})
 		return
@@ -62,8 +70,9 @@ func handleSearchUsersImpl(w http.ResponseWriter, q string, limit int) {
 }
 
 func handleSearchGroupsImpl(w http.ResponseWriter, q string, limit int) {
+	p := "%" + escapeLike(q) + "%"
 	rows, err := db.Query(`SELECT id, name, group_code, COALESCE(avatar,''), created_at
-		FROM groups_table WHERE name LIKE ? LIMIT ?`, "%"+q+"%", limit)
+		FROM groups_table WHERE name LIKE ? LIMIT ?`, p, limit)
 	if err != nil {
 		jsonResponse(w, 200, []interface{}{})
 		return
@@ -84,6 +93,7 @@ func handleSearchGroupsImpl(w http.ResponseWriter, q string, limit int) {
 }
 
 func handleSearchPostsImpl(w http.ResponseWriter, userID, q string, limit int) {
+	p := "%" + escapeLike(q) + "%"
 	rows, err := db.Query(`SELECT p.id, p.user_id, u.name, COALESCE(u.avatar,''), p.content, p.images,
 		COALESCE(p.video,''), p.channel, p.likes_count, p.comments_count, p.created_at,
 		CASE WHEN pl.user_id IS NOT NULL THEN 1 ELSE 0 END as liked
@@ -91,7 +101,7 @@ func handleSearchPostsImpl(w http.ResponseWriter, userID, q string, limit int) {
 		LEFT JOIN post_likes pl ON p.id = pl.post_id AND pl.user_id = ?
 		WHERE p.content LIKE ? AND p.channel IN ('PUBLIC', 'FRIENDS')
 		ORDER BY p.created_at DESC LIMIT ?`,
-		userID, "%"+q+"%", limit)
+		userID, p, limit)
 	if err != nil {
 		jsonResponse(w, 200, []interface{}{})
 		return
@@ -123,11 +133,12 @@ func handleSearchPostsImpl(w http.ResponseWriter, userID, q string, limit int) {
 }
 
 func handleSearchMessagesImpl(w http.ResponseWriter, userID, q string, limit int, convID string) {
+	p := "%" + escapeLike(q) + "%"
 	query := `SELECT m.id, m.conversation_id, m.sender_id, m.content, m.created_at,
 		u.id, u.name, COALESCE(u.avatar,'')
 		FROM messages m JOIN users u ON m.sender_id = u.id
 		WHERE m.content LIKE ? AND m.deleted_at IS NULL`
-	args := []interface{}{"%" + q + "%"}
+	args := []interface{}{p}
 
 	if convID != "" {
 		query += " AND m.conversation_id = ?"
