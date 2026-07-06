@@ -13,6 +13,7 @@ Thumbs.db
 *.exe
 *.o
 *.obj
+build/
 
 # Logs
 *.log

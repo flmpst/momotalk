@@ -8,6 +8,9 @@ test_client
 *.db-wal
 *.db-shm
 
+# Secrets
+.momotalk_secret
+
 # Uploads
 uploads/
 
