@@ -186,12 +186,30 @@ Rectangle {
                     // 密码修改
                     ColumnLayout {
                         Layout.fillWidth: true; spacing: 5
+                        Label { text: "当前密码 (改密码必填)"; font.pixelSize: 12; color: window.textSecondaryColor }
+                        TextField {
+                            id: currentPasswordInput
+                            Layout.fillWidth: true; Layout.preferredHeight: 45
+                            echoMode: TextInput.Password
+                            color: window.textColor
+                            placeholderText: "输入当前密码..."
+                            placeholderTextColor: window.subtitleColor
+                            background: Rectangle {
+                                radius: 8; color: window.surfaceVariantColor
+                                border.color: currentPasswordInput.activeFocus ? window.primaryColor : window.dividerColor
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true; spacing: 5
                         Label { text: "新密码 (不改请留空)"; font.pixelSize: 12; color: window.textSecondaryColor }
                         TextField {
                             id: passwordInput
                             Layout.fillWidth: true; Layout.preferredHeight: 45
                             echoMode: TextInput.Password
-                            color: window.textColor // 强制深色文字
+                            color: window.textColor
+                            placeholderText: "至少8位，包含字母和数字"
                             placeholderTextColor: window.subtitleColor
                             background: Rectangle {
                                 radius: 8; color: window.surfaceVariantColor
@@ -214,6 +232,7 @@ Rectangle {
                                 nameInput.text = root.myUserName;
                                 bioInput.text = root.myBio;
                                 passwordInput.text = "";
+                                currentPasswordInput.text = "";
                             }
                         }
                         Button {
@@ -227,7 +246,10 @@ Rectangle {
                                 var updateData = {};
                                 if (nameInput.text !== root.myUserName) updateData.name = nameInput.text;
                                 if (bioInput.text !== root.myBio) updateData.bio = bioInput.text;
-                                if (passwordInput.text.length > 0) updateData.password = passwordInput.text;
+                                if (passwordInput.text.length > 0) {
+                                    updateData.password = passwordInput.text;
+                                    updateData.currentPassword = currentPasswordInput.text;
+                                }
 
                                 if (Object.keys(updateData).length > 0 && root.func) {
                                     root.func.updateProfile(updateData, function(success, result) {
@@ -243,6 +265,7 @@ Rectangle {
                                             root.myAvatar = window.myAvatar || "";
 
                                             passwordInput.text = "";
+                                            currentPasswordInput.text = "";
                                             console.log("✨ 全局同步完成：", window.myUserName, window.myBio);
                                         } else {
                                             console.error("❌ 更新失败");
