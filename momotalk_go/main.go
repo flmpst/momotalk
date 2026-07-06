@@ -39,8 +39,14 @@ func main() {
 		}
 	}
 
+	if k := os.Getenv("ADMIN_KEY"); k != "" {
+		adminKey = k
+		log.Printf("[Config] ADMIN_KEY configured")
+	}
+
 	initDB()
 	defer db.Close()
+	ensureAdminUser()
 	go hub.run()
 
 	mux := http.NewServeMux()
@@ -137,6 +143,22 @@ func main() {
 	}))))
 
 	mux.HandleFunc("/api/search", cors(logRequest(authenticate(handleSearch))))
+
+	mux.HandleFunc("/api/admin/stats", cors(logRequest(adminOnly(handleAdminStats))))
+	mux.HandleFunc("/api/admin/users", cors(logRequest(adminOnly(handleAdminUsers))))
+	mux.HandleFunc("/api/admin/users/", cors(logRequest(adminOnly(func(w http.ResponseWriter, r *http.Request) {
+		path := strings.TrimPrefix(r.URL.Path, "/api/admin/users/")
+		parts := strings.Split(path, "/")
+		if len(parts) >= 2 && parts[1] == "role" {
+			handleAdminRoleChange(w, r)
+		} else if len(parts) >= 2 && (parts[1] == "ban" || parts[1] == "unban") {
+			handleAdminBan(w, r)
+		}
+	}))))
+	mux.HandleFunc("/api/admin/sessions", cors(logRequest(adminOnly(handleAdminSessions))))
+
+	mux.HandleFunc("/api/sessions", cors(logRequest(authenticate(handleSessionsList))))
+	mux.HandleFunc("/api/sessions/", cors(logRequest(authenticate(handleSessionsKick))))
 
 	mux.HandleFunc("/ws", handleWebSocket)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

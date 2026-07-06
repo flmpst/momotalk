@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -248,7 +247,7 @@ func handleSendMessage(w http.ResponseWriter, r *http.Request) {
 				peerID = parts[0]
 			}
 			hub.sendToUser(peerID, wsEvent("new_message", msgPayload))
-			if _, ok := hub.clients[peerID]; !ok {
+			if !hub.userHasSession(peerID) {
 				dbExecLog("INSERT INTO offline_messages (id, receiver_id, payload) VALUES (?, ?, ?)",
 					genID(), peerID, mustJSON(wsEvent("new_message", msgPayload)))
 			}

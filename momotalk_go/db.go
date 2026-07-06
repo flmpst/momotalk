@@ -22,6 +22,9 @@ func initDB() {
 		friend_code TEXT UNIQUE NOT NULL,
 		avatar TEXT DEFAULT '',
 		bio TEXT DEFAULT '',
+		role TEXT DEFAULT 'user',
+		banned INTEGER DEFAULT 0,
+		banned_until DATETIME,
 		last_seen DATETIME,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
@@ -162,5 +165,15 @@ func initDB() {
 	if err != nil {
 		log.Fatal("Database schema error:", err)
 	}
+
+	migrations := []string{
+		"ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'user'",
+		"ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0",
+		"ALTER TABLE users ADD COLUMN banned_until DATETIME",
+	}
+	for _, m := range migrations {
+		db.Exec(m)
+	}
+
 	log.Println("[DB] database initialized")
 }

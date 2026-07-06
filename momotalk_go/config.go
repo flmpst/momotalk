@@ -17,4 +17,5 @@ var (
 	jwtSecret  []byte
 	corsOrigin = "*"
 	bcryptCost = 12
+	adminKey   string
 )
