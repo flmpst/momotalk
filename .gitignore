@@ -22,3 +22,6 @@ build/
 *.db
 *.db-wal
 *.db-shm
+
+# Android SDK
+cmdline-tools/

@@ -239,6 +239,19 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 						}):
 						default:
 						}
+
+						// 通知发送者的其他设备（同账号多端同步）
+						hub.mu.RLock()
+						for _, s := range hub.sessions[session.UserID] {
+							if s.ID == session.ID {
+								continue
+							}
+							select {
+							case s.send <- wsEvent("new_message", msgPayload):
+							default:
+							}
+						}
+						hub.mu.RUnlock()
 					}
 				}
 			}
