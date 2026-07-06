@@ -1,0 +1,210 @@
+package main
+
+import (
+	"log"
+	"net/http"
+	"strings"
+	"time"
+)
+
+func handleCreateGroup(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	var req struct {
+		Name      string   `json:"name"`
+		Avatar    string   `json:"avatar"`
+		MemberIDs []string `json:"memberIds"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
+		return
+	}
+	log.Printf("[Group] create: %s by %s", req.Name, userID)
+	if req.Name == "" {
+		req.Name = "New Group"
+	}
+	groupID := genID()
+	groupCode := genGroupCode()
+	tx, _ := db.Begin()
+	tx.Exec("INSERT INTO groups_table (id, name, group_code, avatar) VALUES (?, ?, ?, ?)",
+		groupID, req.Name, groupCode, req.Avatar)
+	tx.Exec("INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'OWNER')", groupID, userID)
+	now := time.Now().UTC().Format(time.RFC3339)
+	convID := findOrCreateConversation(userID, "GROUP", groupID)
+	tx.Exec("UPDATE conversations SET last_msg_content='Group created', last_msg_time=?, updated_at=? WHERE id=? AND user_id=?", now, now, convID, userID)
+	for _, mid := range req.MemberIDs {
+		if mid == userID {
+			continue
+		}
+		tx.Exec("INSERT OR IGNORE INTO group_members (group_id, user_id, role) VALUES (?, ?, 'MEMBER')", groupID, mid)
+		mConvID := findOrCreateConversation(mid, "GROUP", groupID)
+		tx.Exec("UPDATE conversations SET last_msg_content='You joined the group', last_msg_time=?, updated_at=? WHERE id=? AND user_id=?", now, now, mConvID, mid)
+	}
+	tx.Commit()
+	jsonResponse(w, 200, map[string]interface{}{
+		"id": groupID, "name": req.Name, "groupCode": groupCode, "avatar": req.Avatar,
+	})
+}
+
+func handleJoinGroup(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	var req struct {
+		GroupCode string `json:"groupCode"`
+	}
+	if err := decodeJSON(r, &req); err != nil || req.GroupCode == "" {
+		jsonError(w, 400, "INVALID_PARAMS", "group code required")
+		return
+	}
+	var groupID, groupName string
+	err := db.QueryRow("SELECT id, name FROM groups_table WHERE group_code=?", strings.ToUpper(req.GroupCode)).Scan(&groupID, &groupName)
+	if err != nil {
+		jsonError(w, 404, "GROUP_NOT_FOUND", "group not found")
+		return
+	}
+	log.Printf("[Group] join: user=%s group=%s", userID, groupID)
+	_, err = db.Exec("INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'MEMBER')", groupID, userID)
+	if err != nil {
+		jsonError(w, 409, "ALREADY_MEMBER", "already a member")
+		return
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	convID := findOrCreateConversation(userID, "GROUP", groupID)
+	db.Exec("UPDATE conversations SET last_msg_content='You joined the group', last_msg_time=?, updated_at=? WHERE id=? AND user_id=?", now, now, convID, userID)
+	jsonResponse(w, 200, map[string]interface{}{"groupName": groupName, "groupId": groupID})
+}
+
+func handleLeaveGroup(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	var req struct {
+		GroupID string `json:"groupId"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
+		return
+	}
+	dbExecLog("DELETE FROM group_members WHERE group_id=? AND user_id=?", req.GroupID, userID)
+	dbExecLog("DELETE FROM conversations WHERE id=? AND user_id=?", req.GroupID, userID)
+	jsonResponse(w, 200, nil)
+}
+
+func handleDestroyGroup(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	var req struct {
+		GroupID string `json:"groupId"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
+		return
+	}
+	log.Printf("[Group] destroy: %s by %s", req.GroupID, userID)
+	var role string
+	err := db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", req.GroupID, userID).Scan(&role)
+	if err != nil || role != "OWNER" {
+		jsonError(w, 403, "NOT_OWNER", "only the owner can destroy the group")
+		return
+	}
+	tx, _ := db.Begin()
+	tx.Exec("DELETE FROM conversations WHERE id=?", req.GroupID)
+	tx.Exec("DELETE FROM messages WHERE conversation_id=?", req.GroupID)
+	tx.Exec("DELETE FROM group_members WHERE group_id=?", req.GroupID)
+	tx.Exec("DELETE FROM groups_table WHERE id=?", req.GroupID)
+	tx.Commit()
+	hub.broadcastAll(wsEvent("group_destroyed", map[string]interface{}{"groupId": req.GroupID}))
+	jsonResponse(w, 200, nil)
+}
+
+func handleKickMember(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	var req struct {
+		GroupID      string `json:"groupId"`
+		TargetUserID string `json:"targetUserId"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
+		return
+	}
+	var role string
+	err := db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", req.GroupID, userID).Scan(&role)
+	if err != nil || (role != "OWNER" && role != "ADMIN") {
+		jsonError(w, 403, "NOT_ADMIN", "insufficient permissions")
+		return
+	}
+	log.Printf("[Group] kick: target=%s from group=%s by %s", req.TargetUserID, req.GroupID, userID)
+	dbExecLog("DELETE FROM group_members WHERE group_id=? AND user_id=?", req.GroupID, req.TargetUserID)
+	dbExecLog("DELETE FROM conversations WHERE id=? AND user_id=?", req.GroupID, req.TargetUserID)
+	jsonResponse(w, 200, nil)
+}
+
+func handleGetGroupInfo(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	groupID := strings.TrimPrefix(r.URL.Path, "/api/groups/")
+	groupID = strings.Split(groupID, "?")[0]
+	var role string
+	err := db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&role)
+	if err != nil {
+		jsonError(w, 403, "NOT_GROUP_MEMBER", "not a group member")
+		return
+	}
+	var group Group
+	err = db.QueryRow("SELECT id, name, group_code, COALESCE(announcement,''), created_at FROM groups_table WHERE id=?", groupID).
+		Scan(&group.ID, &group.Name, &group.GroupCode, &group.Announcement, &group.CreatedAt)
+	if err != nil {
+		jsonError(w, 404, "GROUP_NOT_FOUND", "group does not exist")
+		return
+	}
+	jsonResponse(w, 200, map[string]interface{}{
+		"id": group.ID, "name": group.Name, "groupCode": group.GroupCode,
+		"announcement": group.Announcement, "createdAt": group.CreatedAt, "role": role,
+	})
+}
+
+func handleGetGroupMembers(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	groupID := strings.TrimPrefix(r.URL.Path, "/api/groups/")
+	groupID = strings.TrimSuffix(groupID, "/members")
+	var cnt int
+	db.QueryRow("SELECT COUNT(*) FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&cnt)
+	if cnt == 0 {
+		jsonError(w, 403, "NOT_GROUP_MEMBER", "not a group member")
+		return
+	}
+	rows, _ := db.Query(`SELECT u.id, u.name, COALESCE(u.avatar,''), COALESCE(u.bio,''), gm.role
+		FROM group_members gm JOIN users u ON gm.user_id = u.id WHERE gm.group_id = ?`, groupID)
+	if rows == nil {
+		jsonResponse(w, 200, []interface{}{})
+		return
+	}
+	defer rows.Close()
+	var result []map[string]interface{}
+	for rows.Next() {
+		var id, name, avatar, bio, role string
+		rows.Scan(&id, &name, &avatar, &bio, &role)
+		result = append(result, map[string]interface{}{
+			"userId": id, "userName": name, "avatar": avatar, "bio": bio, "role": role,
+		})
+	}
+	if result == nil {
+		result = []map[string]interface{}{}
+	}
+	jsonResponse(w, 200, result)
+}
+
+func handleUpdateAnnouncement(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/groups/"), "/")
+	groupID := parts[0]
+	var role string
+	db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&role)
+	if role != "OWNER" && role != "ADMIN" {
+		jsonError(w, 403, "NOT_ADMIN", "insufficient permissions")
+		return
+	}
+	var req struct {
+		Announcement string `json:"announcement"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
+		return
+	}
+	db.Exec("UPDATE groups_table SET announcement=? WHERE id=?", req.Announcement, groupID)
+	jsonResponse(w, 200, map[string]interface{}{"groupId": groupID, "announcement": req.Announcement})
+}
