@@ -47,7 +47,6 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name     string `json:"name"`
 		Password string `json:"password"`
-		AdminKey string `json:"adminKey"`
 	}
 	if err := decodeJSON(r, &req); err != nil || req.Name == "" || req.Password == "" {
 		jsonError(w, 400, "INVALID_PARAMS", "username and password required")
@@ -78,25 +77,14 @@ func handleRegister(w http.ResponseWriter, r *http.Request) {
 	id := genID()
 	friendCode := genFriendCode()
 
-	role := "user"
-	if adminKey != "" && req.AdminKey == adminKey {
-		role = "admin"
-	} else if adminKey == "" {
-		var userCount int
-		db.QueryRow("SELECT COUNT(*) FROM users").Scan(&userCount)
-		if userCount == 0 {
-			role = "admin"
-		}
-	}
-
-	_, err = db.Exec("INSERT INTO users (id, name, password, friend_code, role) VALUES (?, ?, ?, ?, ?)",
-		id, req.Name, string(hashed), friendCode, role)
+	_, err = db.Exec("INSERT INTO users (id, name, password, friend_code, role) VALUES (?, ?, ?, ?, 'user')",
+		id, req.Name, string(hashed), friendCode)
 	if err != nil {
 		jsonError(w, 409, "USER_EXISTS", "username already taken")
 		return
 	}
-	log.Printf("[Auth] registered: %s role=%s", req.Name, role)
-	jsonResponse(w, 200, map[string]string{"id": id, "name": req.Name, "friendCode": friendCode, "role": role})
+	log.Printf("[Auth] registered: %s role=user", req.Name)
+	jsonResponse(w, 201, map[string]string{"id": id, "name": req.Name, "friendCode": friendCode, "role": "user"})
 }
 
 func handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -227,5 +215,28 @@ func handleSystemConfig(w http.ResponseWriter, r *http.Request) {
 		"supportedMessageTypes":  []string{"TEXT", "IMAGE", "VIDEO", "FILE", "VOICE", "SYSTEM"},
 		"supportedChannels":      []string{"PUBLIC", "FRIENDS"},
 		"serverVersion":          "2.0.0",
+	})
+}
+
+func handleSystemCapabilities(w http.ResponseWriter, r *http.Request) {
+	jsonResponse(w, 200, map[string]interface{}{
+		"features": map[string]interface{}{
+			"timeline":        true,
+			"groups":          true,
+			"voice":           false,
+			"messageEdit":     true,
+			"messageRevoke":   true,
+			"messageDelete":   true,
+			"messageForward":  true,
+			"messageSearch":   true,
+			"friendSystem":    true,
+			"followSystem":    true,
+			"admin":           true,
+			"multiDevice":     true,
+			"readReceipts":    true,
+			"fileUpload":      true,
+			"imageUpload":     true,
+			"videoUpload":     true,
+		},
 	})
 }

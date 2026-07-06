@@ -79,6 +79,35 @@ Token 有效期 30 天。
 }
 ```
 
+### GET /api/system/capabilities
+获取服务端支持的功能列表（无需认证）
+
+**响应:** `200`
+```json
+{
+  "data": {
+    "features": {
+      "timeline": true,
+      "groups": true,
+      "voice": false,
+      "messageEdit": true,
+      "messageRevoke": true,
+      "messageDelete": true,
+      "messageForward": true,
+      "messageSearch": true,
+      "friendSystem": true,
+      "followSystem": true,
+      "admin": true,
+      "multiDevice": true,
+      "readReceipts": true,
+      "fileUpload": true,
+      "imageUpload": true,
+      "videoUpload": true
+    }
+  }
+}
+```
+
 ---
 
 ## 认证模块
@@ -90,12 +119,11 @@ Token 有效期 30 天。
 ```json
 {
   "name": "string",
-  "password": "string",
-  "adminKey": "string" /* 可选，匹配 ADMIN_KEY 环境变量则注册为管理员 */
+  "password": "string"
 }
 ```
 
-**响应:** `200`
+**响应:** `201`
 ```json
 {
   "success": true,
@@ -103,7 +131,6 @@ Token 有效期 30 天。
 }
 ```
 **说明:** 密码至少 8 位，需包含字母和数字。
-**自动提权:** 若 `ADMIN_KEY` 环境变量未设置，首个注册用户自动成为 admin。
 
 ---
 
@@ -318,14 +345,6 @@ Token 有效期 30 天。
 
 **响应:** `200` (触发 `conversation_updated` WS 事件)
 
----
-
-### POST /api/conversations/read
-标记会话已读（需认证）
-
-**请求体:** `{ "conversationId": "string" }`
-
-**响应:** `200`
 
 ---
 
@@ -637,6 +656,11 @@ Token 有效期 30 天。
 }
 ```
 
+### DELETE /api/admin/sessions/:id
+强制踢掉任意会话（需管理员权限）
+
+**响应:** `200` `{ "kicked": true }`
+
 ---
 
 ## 会话管理模块
@@ -648,7 +672,7 @@ Token 有效期 30 天。
 
 ---
 
-### GET /api/sessions/:id/kick
+### DELETE /api/sessions/:id
 踢掉指定设备（仅自己的会话）
 
 **响应:** `200` `{ "kicked": true }`
@@ -663,9 +687,8 @@ Token 有效期 30 天。
 | `JWT_SECRET` | 自动生成(32B hex) | JWT 签名密钥 |
 | `CORS_ORIGIN` | `*` | 跨域来源 |
 | `BCRYPT_COST` | `12` | bcrypt 哈希成本 (4-20) |
-| `ADMIN_KEY` | - | 注册时传此值可提权为 admin |
-| `ADMIN_USER` | - | 启动时自动创建管理员账号的用户名 |
-| `ADMIN_PASSWORD` | - | 管理员密码（>=8字符） |
+| `ADMIN_USER` | - | 首次启动时自动创建管理员账号的用户名 |
+| `ADMIN_PASSWORD` | - | 管理员密码（>=8字符）。仅首次初始化数据库时生效；数据库已有管理员后将被忽略 |
 | `TLS_CERT` | - | TLS 证书路径 |
 | `TLS_KEY` | - | TLS 私钥路径 |
 

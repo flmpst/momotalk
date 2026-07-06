@@ -39,11 +39,6 @@ func main() {
 		}
 	}
 
-	if k := os.Getenv("ADMIN_KEY"); k != "" {
-		adminKey = k
-		log.Printf("[Config] ADMIN_KEY configured")
-	}
-
 	initDB()
 	defer db.Close()
 	ensureAdminUser()
@@ -52,6 +47,7 @@ func main() {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/system/config", cors(logRequest(handleSystemConfig)))
+	mux.HandleFunc("/api/system/capabilities", cors(logRequest(handleSystemCapabilities)))
 
 	mux.HandleFunc("/api/auth/register", cors(logRequest(rateLimit(handleRegister))))
 	mux.HandleFunc("/api/auth/login", cors(logRequest(rateLimit(handleLogin))))
@@ -81,10 +77,7 @@ func main() {
 
 	mux.HandleFunc("/api/conversations", cors(logRequest(authenticate(handleGetConversations))))
 	mux.HandleFunc("/api/conversations/", cors(logRequest(authenticate(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/api/conversations/")
-		if path == "read" {
-			handleMarkRead(w, r)
-		} else if r.Method == "PATCH" {
+		if r.Method == "PATCH" {
 			handleUpdateConversation(w, r)
 		} else {
 			handleGetConversation(w, r)
@@ -158,6 +151,7 @@ func main() {
 		}
 	}))))
 	mux.HandleFunc("/api/admin/sessions", cors(logRequest(adminOnly(handleAdminSessions))))
+	mux.HandleFunc("/api/admin/sessions/", cors(logRequest(adminOnly(handleAdminSessionsKick))))
 
 	mux.HandleFunc("/api/sessions", cors(logRequest(authenticate(handleSessionsList))))
 	mux.HandleFunc("/api/sessions/", cors(logRequest(authenticate(handleSessionsKick))))

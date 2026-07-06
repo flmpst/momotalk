@@ -54,23 +54,9 @@ func handleGetConversations(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, 200, result)
 }
 
-func handleMarkRead(w http.ResponseWriter, r *http.Request) {
-	userID := getUserID(r)
-	var req struct {
-		ConversationID string `json:"conversationId"`
-	}
-	if err := decodeJSON(r, &req); err != nil {
-		jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
-		return
-	}
-	dbExecLog("UPDATE conversations SET unread_count=0 WHERE id=? AND user_id=?", req.ConversationID, userID)
-	jsonResponse(w, 200, nil)
-}
-
 func handleGetConversation(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	convID := strings.TrimPrefix(r.URL.Path, "/api/conversations/")
-	convID = strings.TrimSuffix(convID, "/read")
 
 	var id, convType, lastMsg, lastMsgTime, updatedAt string
 	var unread, muted, pinned, archived int

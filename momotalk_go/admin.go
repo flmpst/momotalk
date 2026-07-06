@@ -199,3 +199,18 @@ func handleAdminSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	jsonResponse(w, 200, allSessions)
 }
+
+func handleAdminSessionsKick(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "DELETE" {
+		jsonError(w, 405, "METHOD_NOT_ALLOWED", "use DELETE")
+		return
+	}
+	sessionID := strings.TrimPrefix(r.URL.Path, "/api/admin/sessions/")
+	userID := getUserID(r)
+	if hub.kickSession(sessionID) {
+		log.Printf("[Admin] session kicked: %s by %s", sessionID, userID)
+		jsonResponse(w, 200, map[string]bool{"kicked": true})
+	} else {
+		jsonError(w, 404, "SESSION_NOT_FOUND", "session not found")
+	}
+}

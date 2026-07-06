@@ -250,8 +250,11 @@ func handleSessionsList(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleSessionsKick(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "DELETE" {
+		jsonError(w, 405, "METHOD_NOT_ALLOWED", "use DELETE")
+		return
+	}
 	sessionID := strings.TrimPrefix(r.URL.Path, "/api/sessions/")
-	sessionID = strings.TrimSuffix(sessionID, "/kick")
 	if hub.kickSession(sessionID) {
 		log.Printf("[Session] kicked: %s", sessionID)
 		jsonResponse(w, 200, map[string]bool{"kicked": true})
