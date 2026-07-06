@@ -199,7 +199,6 @@ func (h *WSHub) kickSession(sessionID string) bool {
 	}
 	h.mu.Unlock()
 	if target != nil {
-		close(target.send)
 		target.conn.Close()
 		return true
 	}
