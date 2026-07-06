@@ -1254,6 +1254,7 @@ Window {
             title: "连接被断开"
             standardButtons: Dialog.Ok
             contentItem: Text { text: "原因: " + disconnectDialog.reason }
+            onAccepted: handleLogout()
         }
 
         // --- 弹窗：被封禁 ---

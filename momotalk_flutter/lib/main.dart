@@ -445,12 +445,16 @@ class _MainWindowState extends State<MainWindow> {
         if (mounted) {
           showDialog(
             context: context,
+            barrierDismissible: false,
             builder: (ctx) => AlertDialog(
               title: const Text('连接被断开'),
               content: Text('原因: $reason'),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(ctx),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _handleLogout();
+                  },
                   child: const Text('确定'),
                 ),
               ],
