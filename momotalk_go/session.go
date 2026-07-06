@@ -68,7 +68,7 @@ func (h *WSHub) run() {
 			var updated []*SessionInfo
 			for _, es := range existing {
 				if es.ID == s.ID {
-					close(es.send)
+					closeSend(es.send)
 					continue
 				}
 				updated = append(updated, es)
@@ -107,7 +107,7 @@ func (h *WSHub) run() {
 					var updated []*SessionInfo
 					for _, es := range sl {
 						if es.ID == s.ID {
-							close(es.send)
+							closeSend(es.send)
 							continue
 						}
 						updated = append(updated, es)
@@ -214,6 +214,11 @@ func (h *WSHub) kickSession(sessionID string) bool {
 	return false
 }
 
+func closeSend(ch chan []byte) {
+	defer func() { recover() }()
+	close(ch)
+}
+
 func (h *WSHub) gracefulKick(s *SessionInfo) {
 	payload, _ := json.Marshal(map[string]interface{}{
 		"event": "disconnect",
@@ -241,7 +246,7 @@ func (h *WSHub) gracefulKick(s *SessionInfo) {
 	}
 	h.mu.Unlock()
 
-	close(s.send)
+	closeSend(s.send)
 	s.conn.Close()
 }
 
