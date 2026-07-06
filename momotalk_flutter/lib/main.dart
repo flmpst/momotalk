@@ -20,6 +20,7 @@ import 'widgets/contact_list.dart';
 import 'widgets/custom_title_bar.dart';
 import 'widgets/create_group_dialog.dart';
 import 'widgets/group_manage_dialog.dart';
+import 'widgets/admin_panel_dialog.dart';
 import 'theme/app_colors.dart';
 import 'services/timeline_service.dart';
 import 'l10n/app_localizations.dart';
@@ -100,6 +101,7 @@ class _MainWindowState extends State<MainWindow> {
   String myToken = "";
   String myAvatar = "";
   String myBio = "";
+  String myRole = "user";
   String currentChatId = "";
   String currentChatName = "";
   String currentChatType = "PRIVATE";
@@ -248,6 +250,7 @@ class _MainWindowState extends State<MainWindow> {
     myUserName = user['name'] ?? '';
     myFriendCode = user['friendCode'] ?? '';
     myBio = user['bio'] ?? '';
+    myRole = user['role'] ?? 'user';
     serverUrl = url;
     socketUrl = url.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://') + '/ws';
     _showServerSelect = false;
@@ -313,10 +316,10 @@ class _MainWindowState extends State<MainWindow> {
         cancelOnError: false,
       );
 
-      // 发送认证消息
+      // 发送认证消息（含 device 字段用于多设备管理）
       final authMessage = jsonEncode({
         'event': 'auth',
-        'data': {'token': myToken},
+        'data': {'token': myToken, 'device': 'flutter'},
       });
       print('🏠 [MainWindow] WebSocket 发送: $authMessage');
       socket?.sink.add(authMessage);
@@ -435,6 +438,49 @@ class _MainWindowState extends State<MainWindow> {
               }
             }
           });
+        }
+      } else if (eventType == 'disconnect') {
+        final reason = data['reason'] ?? 'unknown';
+        print('🔌 [WS] 被服务器断开: $reason');
+        socket?.sink.close();
+        if (mounted) {
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('连接被断开'),
+              content: Text('原因: $reason'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('确定'),
+                ),
+              ],
+            ),
+          );
+        }
+      } else if (eventType == 'error') {
+        final reason = data['reason'] ?? '';
+        print('❌ [WS] 服务器错误: $reason');
+        if (reason == 'banned') {
+          socket?.sink.close();
+          if (mounted) {
+            showDialog(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('账号被封禁'),
+                content: const Text('你的账号已被封禁，无法使用此服务。'),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _handleLogout();
+                    },
+                    child: const Text('确定'),
+                  ),
+                ],
+              ),
+            );
+          }
         }
       }
     } catch (e) {
@@ -983,8 +1029,13 @@ class _MainWindowState extends State<MainWindow> {
           myUserName: myUserName,
           myFriendCode: myFriendCode,
           myBio: myBio,
+          myRole: myRole,
           currentPage: currentPage,
           onPageChanged: (index) {
+            if (index == 3) {
+              _showAdminPanel();
+              return;
+            }
             setState(() {
               currentPage = index;
             });
@@ -1726,6 +1777,17 @@ class _MainWindowState extends State<MainWindow> {
     } catch (e) {
       print('解散群组失败: $e');
     }
+  }
+
+  void _showAdminPanel() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AdminPanelDialog(
+        serverUrl: serverUrl,
+        token: myToken,
+        currentUserId: myUserId,
+      ),
+    );
   }
 
   @override

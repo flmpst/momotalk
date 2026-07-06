@@ -7,9 +7,11 @@ class SideBar extends StatelessWidget {
   final String myFriendCode;
   final String myAvatar;
   final String myBio;
+  final String myRole;
   final int currentPage;
   final Function(int)? onPageChanged;
   final VoidCallback? onLogout;
+  final VoidCallback? onAdminPanel;
 
   const SideBar({
     super.key,
@@ -18,9 +20,11 @@ class SideBar extends StatelessWidget {
     required this.myFriendCode,
     this.myAvatar = '',
     this.myBio = '',
+    this.myRole = 'user',
     this.currentPage = 0,
     this.onPageChanged,
     this.onLogout,
+    this.onAdminPanel,
   });
 
   @override
@@ -71,6 +75,20 @@ class SideBar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
+                // 角色标识
+                if (myRole == 'admin')
+                  Container(
+                    margin: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade700,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '管理员',
+                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                    ),
+                  ),
                 // 个性签名
                 SizedBox(
                   width: 160,
@@ -96,6 +114,8 @@ class SideBar extends StatelessWidget {
                 _buildMenuButton(context, '💬', '聊天', 0),
                 _buildMenuButton(context, '📰', '动态', 1),
                 _buildMenuButton(context, '👤', '我的', 2),
+                if (myRole == 'admin')
+                  _buildMenuButton(context, '⚙️', '管理', 3),
                 const Spacer(), // 弹簧
               ],
             ),

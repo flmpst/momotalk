@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import '../models/post.dart';
 import '../services/timeline_service.dart';
 import '../theme/app_colors.dart';
@@ -9,6 +11,7 @@ class UserProfilePage extends StatefulWidget {
   final String serverUrl;
   final TimelineService service;
   final String currentUserId;
+  final String token;
 
   const UserProfilePage({
     super.key,
@@ -16,6 +19,7 @@ class UserProfilePage extends StatefulWidget {
     required this.serverUrl,
     required this.service,
     required this.currentUserId,
+    required this.token,
   });
 
   @override
@@ -37,20 +41,31 @@ class _UserProfilePageState extends State<UserProfilePage> {
   Future<void> _loadData() async {
     setState(() => _loading = true);
 
-    // Load user posts
     _posts = await widget.service.getTimeline(channel: widget.userId);
-
-    // Check if following
     final following = await widget.service.getFollowing();
     _isFollowing = following.any((f) => f['userId'] == widget.userId);
 
-    // Get user info from first post or default
-    if (_posts.isNotEmpty) {
-      _userInfo = {
-        'name': _posts.first.userName,
-        'avatar': _posts.first.avatar,
-        'bio': '',
-      };
+    try {
+      final response = await http.get(
+        Uri.parse('${widget.serverUrl}/api/users/${widget.userId}'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      if (response.statusCode == 200) {
+        final resp = jsonDecode(response.body);
+        final data = resp is Map && resp.containsKey('data') ? resp['data'] : resp;
+        _userInfo = data is Map<String, dynamic> ? data : null;
+      }
+    } catch (e) {
+      debugPrint('获取用户信息失败: $e');
+      if (_posts.isNotEmpty) {
+        _userInfo = {
+          'name': _posts.first.userName,
+          'avatar': _posts.first.avatar,
+          'bio': '',
+          'role': 'user',
+          'banned': false,
+        };
+      }
     }
 
     setState(() => _loading = false);
@@ -67,6 +82,8 @@ class _UserProfilePageState extends State<UserProfilePage> {
 
   @override
   Widget build(BuildContext context) {
+    final role = _userInfo?['role'] ?? 'user';
+    final isBanned = _userInfo?['banned'] == true;
     return Scaffold(
       backgroundColor: AppColors.bg(context),
       appBar: AppBar(
@@ -87,7 +104,6 @@ class _UserProfilePageState extends State<UserProfilePage> {
               : SingleChildScrollView(
                   child: Column(
                     children: [
-                      // Profile header
                       Container(
                         padding: const EdgeInsets.all(24),
                         child: Column(
@@ -120,6 +136,37 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                 color: AppColors.subtitle(context),
                               ),
                             ),
+                            if (role == 'admin')
+                              Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.amber.shade700,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Text('管理员',
+                                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                              ),
+                            if (isBanned)
+                              Container(
+                                margin: const EdgeInsets.only(top: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.red.shade700,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text('已封禁',
+                                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                              ),
+                            if (_userInfo!['bio'] != null && (_userInfo!['bio'] as String).isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text(
+                                  _userInfo!['bio'],
+                                  style: TextStyle(color: AppColors.subtitle(context)),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
                             const SizedBox(height: 16),
                             if (widget.userId != widget.currentUserId)
                               ElevatedButton(
@@ -141,7 +188,6 @@ class _UserProfilePageState extends State<UserProfilePage> {
                         ),
                       ),
                       Divider(color: AppColors.divider(context)),
-                      // Posts
                       if (_posts.isEmpty)
                         Padding(
                           padding: const EdgeInsets.all(24),

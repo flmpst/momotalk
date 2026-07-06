@@ -204,6 +204,7 @@ class TimelinePageState extends State<TimelinePage> {
                                           serverUrl: widget.serverUrl,
                                           service: widget.service,
                                           currentUserId: widget.currentUserId,
+                                          token: widget.service.token,
                                         ),
                                       ),
                                     );
