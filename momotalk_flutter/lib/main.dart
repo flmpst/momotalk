@@ -134,6 +134,7 @@ class _MainWindowState extends State<MainWindow> {
   StreamSubscription? _socketSubscription;
   final List<Timer> _pendingTimers = [];
   int _wsReconnectAttempt = 0;
+  bool _wsClosing = false;
 
   // 响应式判断
   bool get isMobile => MediaQuery.of(context).size.width < 600;
@@ -296,7 +297,15 @@ class _MainWindowState extends State<MainWindow> {
     print('🏠 [MainWindow] _connectWebSocket 开始');
     print('🏠 [MainWindow] 连接地址: "$socketUrl"');
     print('🏠 [MainWindow] 认证 token: "$myToken"');
-    
+
+    // 关闭旧连接，防止 onDone 触发死循环重连
+    _wsClosing = true;
+    _socketSubscription?.cancel();
+    _socketSubscription = null;
+    socket?.sink.close();
+    socket = null;
+    _wsClosing = false;
+
     try {
       socket = WebSocketChannel.connect(Uri.parse(socketUrl));
       print('🏠 [MainWindow] WebSocket 连接成功');
@@ -308,6 +317,7 @@ class _MainWindowState extends State<MainWindow> {
           print('🏠 [MainWindow] WebSocket error: $error');
         },
         onDone: () {
+          if (_wsClosing) return;
           _wsReconnectAttempt++;
           final delay = (_wsReconnectAttempt <= 5 ? _wsReconnectAttempt : 5) * 2;
           print('🏠 [MainWindow] WebSocket closed, ${delay}秒后重连 (第$_wsReconnectAttempt次)...');
@@ -450,7 +460,9 @@ class _MainWindowState extends State<MainWindow> {
         final reason = data['reason'] ?? 'unknown';
         print('🔌 [WS] 被服务器断开: $reason');
         myToken = '';
+        _wsClosing = true;
         socket?.sink.close();
+        _wsClosing = false;
         if (mounted) {
           showDialog(
             context: context,
@@ -474,7 +486,9 @@ class _MainWindowState extends State<MainWindow> {
         final reason = data['reason'] ?? '';
         print('❌ [WS] 服务器错误: $reason');
         if (reason == 'banned') {
+          _wsClosing = true;
           socket?.sink.close();
+          _wsClosing = false;
           if (mounted) {
             showDialog(
               context: context,
@@ -745,6 +759,13 @@ class _MainWindowState extends State<MainWindow> {
     final chatState = Provider.of<ChatState>(context, listen: false);
     chatState.logout(); // 清除 ChatState
     
+    _wsClosing = true;
+    _socketSubscription?.cancel();
+    _socketSubscription = null;
+    socket?.sink.close();
+    socket = null;
+    _wsClosing = false;
+    
     setState(() {
       myUserId = '';
       myUserName = '';
@@ -757,7 +778,6 @@ class _MainWindowState extends State<MainWindow> {
       _showRegister = false;
       contacts.clear();
       messages.clear();
-      socket?.sink.close();
     });
     
     _clearTokenFromStorage();
@@ -1180,97 +1200,162 @@ class _MainWindowState extends State<MainWindow> {
   }
 
   Widget _buildMobileLayout() {
-    return Navigator(
-      onGenerateRoute: (settings) {
-        return MaterialPageRoute(
-          builder: (context) {
-            final cs = Provider.of<ChatState>(context, listen: false);
-            return currentPage == 0
-              ? ContactList(
-                  modelData: contacts,
-                  myFriendCode: myFriendCode,
-                  currentId: currentChatId,
-                  isMobile: true,
-                  themeMode: cs.themeMode,
-                  onPinToggle: _togglePin,
-                  onMuteToggle: _toggleMute,
-                  onUserSelected: (id, name, contact) {
-                    final chatType = contact['type'] ?? 'PRIVATE';
-                    _loadHistory(id, chatType);
-                    _markAsRead(contact['convId']);
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => ChatPage(
-                          chatId: id,
-                          chatName: name,
-                          modelData: messages,
-                          chatType: chatType,
-                          isMobile: true,
-                          serverUrl: serverUrl,
-                          token: myToken,
-                          onSendMessage: (text) {
-                            _sendMessage(text);
-                          },
-                          onOpenGroupManage: _showGroupManageDialog,
-                          onTyping: _sendTyping,
-                          onForward: _forwardMessage,
-                          typingUserName: _typingUserName,
-                        ),
-                      ),
-                    );
+    final cs = Provider.of<ChatState>(context, listen: false);
+    return Scaffold(
+      body: SafeArea(
+        top: true,
+        bottom: false,
+        child: IndexedStack(
+        index: currentPage,
+        children: [
+          _buildMobileContactList(cs),
+          _buildMobileTimeline(),
+          ProfileEditPage(
+            myUserId: myUserId,
+            myUserName: myUserName,
+            myFriendCode: myFriendCode,
+            myAvatar: myAvatar,
+            myBio: myBio,
+            serverUrl: serverUrl,
+            token: myToken,
+            updateProfile: (data, callback) async {
+              try {
+                final response = await http.patch(
+                  Uri.parse('$serverUrl/api/auth/profile'),
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer $myToken',
                   },
-                  onSearch: _showSearchDialog,
-                  onAddContact: _showAddContactDialog,
-                  onFriendRequests: _showFriendRequestsDialog,
-                  onJoinGroup: _showJoinGroupDialog,
-                  onCreateGroup: _showCreateGroupDialog,
-                  onLogout: () {
-                    _handleLogout();
-                  },
-                  onToggleTheme: () {
-                    cs.cycleThemeMode();
-                  },
-                )
-              : ProfileEditPage(
-                  myUserId: myUserId,
-                  myUserName: myUserName,
-                  myFriendCode: myFriendCode,
-                  myAvatar: myAvatar,
-                  myBio: myBio,
-                  serverUrl: serverUrl,
-                  token: myToken,
-                  updateProfile: (data, callback) async {
-                    try {
-                      final response = await http.patch(
-                        Uri.parse('$serverUrl/api/auth/profile'),
-                        headers: {
-                          'Content-Type': 'application/json',
-                          'Authorization': 'Bearer $myToken',
-                        },
-                        body: jsonEncode(data),
-                      );
-
-                      if (response.statusCode == 200) {
-                        final raw = jsonDecode(response.body);
-                        final result = raw is Map && raw.containsKey('success') ? (raw['data'] ?? raw) : raw;
-                        setState(() {
-                          myUserName = result['name'] ?? myUserName;
-                          myBio = result['bio'] ?? myBio;
-                          myAvatar = result['avatar'] ?? myAvatar;
-                        });
-                        callback(true, result);
-                      } else {
-                        callback(false, null);
-                      }
-                    } catch (e) {
-                      callback(false, null);
-                    }
-                  },
+                  body: jsonEncode(data),
                 );
-          },
+
+                if (response.statusCode == 200) {
+                  final raw = jsonDecode(response.body);
+                  final result = raw is Map && raw.containsKey('success') ? (raw['data'] ?? raw) : raw;
+                  setState(() {
+                    myUserName = result['name'] ?? myUserName;
+                    myBio = result['bio'] ?? myBio;
+                    myAvatar = result['avatar'] ?? myAvatar;
+                  });
+                  callback(true, result);
+                } else {
+                  callback(false, null);
+                }
+              } catch (e) {
+                callback(false, null);
+              }
+            },
+          ),
+        ],
+      ),
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: currentPage < 3 ? currentPage : 0,
+        onTap: _handleMobileNav,
+        type: BottomNavigationBarType.fixed,
+        items: [
+          const BottomNavigationBarItem(icon: Icon(Icons.chat), label: '聊天'),
+          const BottomNavigationBarItem(icon: Icon(Icons.dynamic_feed), label: '动态'),
+          const BottomNavigationBarItem(icon: Icon(Icons.person), label: '我的'),
+          BottomNavigationBarItem(
+            icon: PopupMenuButton<int>(
+              icon: const Icon(Icons.more_horiz),
+              onSelected: (i) => _handleMobileNav(i),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 3, child: Text('设备管理')),
+                if (myRole == 'admin')
+                  const PopupMenuItem(value: 4, child: Text('管理面板')),
+                const PopupMenuDivider(),
+                const PopupMenuItem(value: 5, child: Text('退出登录')),
+              ],
+            ),
+            label: '更多',
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _handleMobileNav(int i) {
+    switch (i) {
+      case 3:
+        _showDeviceManage();
+        break;
+      case 4:
+        _showAdminPanel();
+        break;
+      case 5:
+        _handleLogout();
+        break;
+      default:
+        setState(() => currentPage = i);
+    }
+  }
+
+  Widget _buildMobileContactList(ChatState cs) {
+    return ContactList(
+      modelData: contacts,
+      myFriendCode: myFriendCode,
+      currentId: currentChatId,
+      isMobile: true,
+      themeMode: cs.themeMode,
+      onPinToggle: _togglePin,
+      onMuteToggle: _toggleMute,
+      onUserSelected: (id, name, contact) {
+        final chatType = contact['type'] ?? 'PRIVATE';
+        setState(() {
+          currentChatId = id;
+          currentChatName = name;
+          currentChatType = chatType;
+          messages.clear();
+        });
+        _loadHistory(id, chatType);
+        _markAsRead(contact['convId']);
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ChatPage(
+              chatId: id,
+              chatName: name,
+              modelData: messages,
+              chatType: chatType,
+              isMobile: true,
+              serverUrl: serverUrl,
+              token: myToken,
+              onSendMessage: (text) {
+                _sendMessage(text);
+              },
+              onOpenGroupManage: _showGroupManageDialog,
+              onTyping: _sendTyping,
+              onForward: _forwardMessage,
+              typingUserName: _typingUserName,
+            ),
+          ),
         );
       },
+      onSearch: _showSearchDialog,
+      onAddContact: _showAddContactDialog,
+      onFriendRequests: _showFriendRequestsDialog,
+      onJoinGroup: _showJoinGroupDialog,
+      onCreateGroup: _showCreateGroupDialog,
+      onLogout: () {
+        _handleLogout();
+      },
+      onToggleTheme: () {
+        cs.cycleThemeMode();
+      },
+    );
+  }
+
+  Widget _buildMobileTimeline() {
+    return _cachedTimelinePage ??= TimelinePage(
+      key: _timelineKey,
+      service: TimelineService(serverUrl: serverUrl, token: myToken),
+      currentUserId: myUserId,
+      serverUrl: serverUrl,
+      refreshNotifier: _timelineRefreshNotifier,
+      commentRefreshNotifier: _commentRefreshNotifier,
+      lastCommentPostId: _lastCommentPostId,
     );
   }
 
@@ -1834,12 +1919,14 @@ class _MainWindowState extends State<MainWindow> {
 
   @override
   void dispose() {
+    _wsClosing = true;
     _socketSubscription?.cancel();
     for (final timer in _pendingTimers) {
       timer.cancel();
     }
     _pendingTimers.clear();
     socket?.sink.close();
+    _wsClosing = false;
     super.dispose();
   }
 }

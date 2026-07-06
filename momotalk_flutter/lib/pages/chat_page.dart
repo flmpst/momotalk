@@ -482,7 +482,7 @@ class ChatPageState extends State<ChatPage> {
                             decoration: BoxDecoration(
                               color: isMe
                                   ? AppColors.accent(context)
-                                  : Colors.white,
+                                  : AppColors.surface(context),
                               borderRadius: BorderRadius.circular(12),
                               border: isMe
                                   ? null
@@ -765,7 +765,7 @@ class ChatPageState extends State<ChatPage> {
                 ),
               Container(
             height: 60,
-            color: Colors.white,
+            color: AppColors.surface(context),
             padding: const EdgeInsets.all(10),
             child: Row(
               children: [

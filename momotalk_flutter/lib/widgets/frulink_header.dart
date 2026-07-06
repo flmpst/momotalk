@@ -32,7 +32,9 @@ class FrulinkHeader extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? const Color(0xFF1B3D1B)
+                      : const Color(0xFFE8F5E9),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -47,11 +49,13 @@ class FrulinkHeader extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    const Text(
+                    Text(
                       '运营中',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF4CAF50),
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF81C784)
+                            : const Color(0xFF4CAF50),
                         fontWeight: FontWeight.bold,
                       ),
                     ),
