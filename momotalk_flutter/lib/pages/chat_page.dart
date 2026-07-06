@@ -412,7 +412,9 @@ class ChatPageState extends State<ChatPage> {
                       const SizedBox(width: 10),
 
                       // 消息气泡
-                      Column(
+                      GestureDetector(
+                        onLongPress: () => _showMessageMenu(message),
+                        child: Column(
                         crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                         children: [
                           // 回复引用显示

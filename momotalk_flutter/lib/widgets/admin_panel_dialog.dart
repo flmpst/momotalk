@@ -131,8 +131,8 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
 
   Future<void> _kickSession(String sessionId) async {
     try {
-      await http.get(
-        Uri.parse('${widget.serverUrl}/api/admin/sessions/$sessionId/kick'),
+      await http.delete(
+        Uri.parse('${widget.serverUrl}/api/admin/sessions/$sessionId'),
         headers: {'Authorization': 'Bearer ${widget.token}'},
       );
       _loadSessions();

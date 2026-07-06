@@ -145,9 +145,8 @@ class AppFunctions {
         body: jsonEncode({'name': name, 'password': password}),
       );
 
-      if (response.statusCode == 200) {
+      if (response.statusCode == 201) {
         final resp = jsonDecode(response.body);
-        // 后端返回 {success: true, data: {id, name, friendCode}}
         if (resp['success'] == true && resp['data'] != null) {
           return resp['data'];
         }
@@ -301,13 +300,14 @@ class AppFunctions {
   // 标记会话已读
   Future<void> markAsRead(String chatType, String targetId) async {
     try {
-      final response = await http.post(
-        Uri.parse('$serverUrl/api/conversations/read'),
+      final convId = chatType == 'GROUP' ? targetId : '${myUserId}_$targetId';
+      final response = await http.patch(
+        Uri.parse('$serverUrl/api/conversations/$convId'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $myToken',
         },
-        body: jsonEncode({'type': chatType, 'targetId': targetId}),
+        body: jsonEncode({'unread': 0}),
       );
 
       if (response.statusCode == 200) {

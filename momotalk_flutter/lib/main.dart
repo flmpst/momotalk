@@ -830,8 +830,8 @@ class _MainWindowState extends State<MainWindow> {
 
   Future<void> _markAsRead(String convId) async {
     try {
-      final response = await _apiRequest('POST', '/api/conversations/read', body: {
-        'conversationId': convId,
+      final response = await _apiRequest('PATCH', '/api/conversations/$convId', body: {
+        'unread': 0,
       });
       if (response == null || response.statusCode != 200) {
         print('标记已读失败: ${response?.statusCode}');
@@ -960,7 +960,7 @@ class _MainWindowState extends State<MainWindow> {
               body: jsonEncode({'name': name, 'password': password}),
             );
 
-            if (response.statusCode == 200) {
+            if (response.statusCode == 201) {
               // 注册成功，自动登录
               final loginResponse = await http.post(
                 Uri.parse('$serverUrl/api/auth/login'),
