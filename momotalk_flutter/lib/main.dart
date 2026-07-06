@@ -21,6 +21,7 @@ import 'widgets/custom_title_bar.dart';
 import 'widgets/create_group_dialog.dart';
 import 'widgets/group_manage_dialog.dart';
 import 'widgets/admin_panel_dialog.dart';
+import 'widgets/device_manage_dialog.dart';
 import 'theme/app_colors.dart';
 import 'services/timeline_service.dart';
 import 'l10n/app_localizations.dart';
@@ -1037,6 +1038,10 @@ class _MainWindowState extends State<MainWindow> {
           currentPage: currentPage,
           onPageChanged: (index) {
             if (index == 3) {
+              _showDeviceManage();
+              return;
+            }
+            if (index == 4) {
               _showAdminPanel();
               return;
             }
@@ -1045,6 +1050,7 @@ class _MainWindowState extends State<MainWindow> {
             });
           },
           onLogout: _handleLogout,
+          onDeviceManage: _showDeviceManage,
         ),
         // 右侧内容区
         Expanded(
@@ -1799,6 +1805,16 @@ class _MainWindowState extends State<MainWindow> {
     } catch (e) {
       print('解散群组失败: $e');
     }
+  }
+
+  void _showDeviceManage() {
+    showDialog(
+      context: context,
+      builder: (ctx) => DeviceManageDialog(
+        serverUrl: serverUrl,
+        token: myToken,
+      ),
+    );
   }
 
   void _showAdminPanel() {

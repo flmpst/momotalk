@@ -12,6 +12,7 @@ class SideBar extends StatelessWidget {
   final Function(int)? onPageChanged;
   final VoidCallback? onLogout;
   final VoidCallback? onAdminPanel;
+  final VoidCallback? onDeviceManage;
 
   const SideBar({
     super.key,
@@ -114,8 +115,9 @@ class SideBar extends StatelessWidget {
                 _buildMenuButton(context, '💬', '聊天', 0),
                 _buildMenuButton(context, '📰', '动态', 1),
                 _buildMenuButton(context, '👤', '我的', 2),
+                _buildMenuButton(context, '📱', '设备', 3),
                 if (myRole == 'admin')
-                  _buildMenuButton(context, '⚙️', '管理', 3),
+                  _buildMenuButton(context, '⚙️', '管理', 4),
                 const Spacer(), // 弹簧
               ],
             ),
