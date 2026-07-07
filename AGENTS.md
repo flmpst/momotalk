@@ -60,3 +60,10 @@ Works on Linux with Qt6. Not tested on other platforms.
 - Network proxy needed for Go module downloads on this machine.
 - Binary triggers Huorong false positive (not malware).
 - `.momotalk_secret` is gitignored (auto-generated JWT secret persisted by server).
+
+## Pre-push checks
+
+**Always run before pushing any change:**
+- Flutter: `flutter analyze` — no errors allowed (info/warning ok)
+- Go: `go build -o momotalk_server.exe .` — must compile cleanly
+- Verify both commands pass before `git push`
