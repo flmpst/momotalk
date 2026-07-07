@@ -14,31 +14,6 @@ Rectangle {
     Settings {
         id: appSettings
         property alias userName: nameInput.text
-        property string passwordHash: ""
-    }
-
-    // 简单的字符替换"加密"
-    function encodePassword(pwd) {
-        var result = "";
-        for (var i = 0; i < pwd.length; i++) {
-            result += String.fromCharCode(pwd.charCodeAt(i) + 1);
-        }
-        return result;
-    }
-
-    function decodePassword(hash) {
-        var result = "";
-        for (var i = 0; i < hash.length; i++) {
-            result += String.fromCharCode(hash.charCodeAt(i) - 1);
-        }
-        return result;
-    }
-
-    Component.onCompleted: {
-        // 加载保存的密码
-        if (appSettings.passwordHash !== "") {
-            pwdInput.text = decodePassword(appSettings.passwordHash);
-        }
     }
 
     ColumnLayout {
@@ -85,14 +60,6 @@ Rectangle {
                     passwordCharacter: "●"
                     selectByMouse: true
                     onAccepted: loginBtn.clicked()
-                    onTextChanged: {
-                        // 密码变化时保存
-                        if (text !== "") {
-                            appSettings.passwordHash = encodePassword(text);
-                        } else {
-                            appSettings.passwordHash = "";
-                        }
-                    }
                 }
             }
         }

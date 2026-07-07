@@ -51,6 +51,9 @@ func handleGetConversations(w http.ResponseWriter, r *http.Request) {
 			"muted": muted == 1, "pinned": pinned == 1, "archived": archived == 1,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Chat] rows iteration error: %v", err)
+	}
 	if result == nil {
 		result = []map[string]interface{}{}
 	}
@@ -231,6 +234,9 @@ func handleSendMessage(w http.ResponseWriter, r *http.Request) {
 						hub.sendToUser(uid, wsEvent("new_message", msgPayload))
 					}
 				}
+				if err := gRows.Err(); err != nil {
+					log.Printf("[Chat] rows iteration error: %v", err)
+				}
 				gRows.Close()
 			}
 		}()
@@ -307,6 +313,9 @@ func handleGetMessages(w http.ResponseWriter, r *http.Request) {
 			"sender": map[string]string{"id": sID, "name": sName, "avatar": sAvatar},
 		})
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Chat] rows iteration error: %v", err)
+	}
 	for i, j := 0, len(msgs)-1; i < j; i, j = i+1, j-1 {
 		msgs[i], msgs[j] = msgs[j], msgs[i]
 	}
@@ -330,6 +339,9 @@ func broadcastToConversation(convID, event string, payload map[string]interface{
 					bRows.Scan(&uid)
 					hub.sendToUser(uid, wsEvent(event, payload))
 				}
+				if err := bRows.Err(); err != nil {
+					log.Printf("[Chat] rows iteration error: %v", err)
+				}
 				bRows.Close()
 			}
 		} else {
@@ -338,6 +350,9 @@ func broadcastToConversation(convID, event string, payload map[string]interface{
 					var uid string
 					bRows.Scan(&uid)
 					hub.sendToUser(uid, wsEvent(event, payload))
+				}
+				if err := bRows.Err(); err != nil {
+					log.Printf("[Chat] rows iteration error: %v", err)
 				}
 				bRows.Close()
 			}

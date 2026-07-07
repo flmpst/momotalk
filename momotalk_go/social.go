@@ -47,6 +47,9 @@ func handleFriendList(w http.ResponseWriter, r *http.Request) {
 			"bio": bio, "friendCode": fc, "conversationId": convID,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Social] rows iteration error: %v", err)
+	}
 	if result == nil {
 		result = []map[string]interface{}{}
 	}
@@ -99,6 +102,9 @@ func handleGetFollowing(w http.ResponseWriter, r *http.Request) {
 		var id, name, avatar, bio string
 		rows.Scan(&id, &name, &avatar, &bio)
 		result = append(result, map[string]interface{}{"userId": id, "userName": name, "avatar": avatar, "bio": bio})
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Social] rows iteration error: %v", err)
 	}
 	if result == nil {
 		result = []map[string]interface{}{}
@@ -157,9 +163,19 @@ func handleFriendRequestAccept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("[Social] accept friend request: %s accepted %s", userID, fromID)
-	dbExecLog("INSERT OR IGNORE INTO contacts (id, owner_id, friend_id) VALUES (?, ?, ?)", genID(), userID, fromID)
-	dbExecLog("INSERT OR IGNORE INTO contacts (id, owner_id, friend_id) VALUES (?, ?, ?)", genID(), fromID, userID)
-	dbExecLog("UPDATE friend_requests SET status='accepted' WHERE id=?", req.RequestID)
+
+	tx, err := db.Begin()
+	if err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "database error")
+		return
+	}
+	defer tx.Rollback()
+
+	tx.Exec("INSERT OR IGNORE INTO contacts (id, owner_id, friend_id) VALUES (?, ?, ?)", genID(), userID, fromID)
+	tx.Exec("INSERT OR IGNORE INTO contacts (id, owner_id, friend_id) VALUES (?, ?, ?)", genID(), fromID, userID)
+	tx.Exec("UPDATE friend_requests SET status='accepted' WHERE id=?", req.RequestID)
+	tx.Commit()
+
 	findOrCreateConversation(userID, "PRIVATE", fromID)
 	findOrCreateConversation(fromID, "PRIVATE", userID)
 	peer := getPeer(userID)
@@ -197,6 +213,9 @@ func handleFriendRequestList(w http.ResponseWriter, r *http.Request) {
 		result = append(result, map[string]interface{}{
 			"id": id, "fromUserId": fromID, "fromUserName": name, "avatar": avatar, "createdAt": createdAt,
 		})
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Social] rows iteration error: %v", err)
 	}
 	if result == nil {
 		result = []map[string]interface{}{}

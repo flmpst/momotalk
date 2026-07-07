@@ -37,6 +37,9 @@ func notifyFriendsStatus(userID string, online bool) {
 		rows.Scan(&friendID)
 		hub.sendToUser(friendID, payload)
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[WS] rows iteration error: %v", err)
+	}
 }
 
 const (
@@ -51,8 +54,10 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	upgrader.ReadBufferSize = 4096
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
+		log.Printf("[WS] upgrade error: %v", err)
 		return
 	}
+	conn.SetReadLimit(maxWSMessageSize)
 
 	userIP := r.RemoteAddr
 	if idx := strings.LastIndex(userIP, ":"); idx != -1 {
@@ -161,6 +166,9 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 						default:
 						}
 					}
+					if err := oRows.Err(); err != nil {
+						log.Printf("[WS] rows iteration error: %v", err)
+					}
 					dbExecLog("DELETE FROM offline_messages WHERE receiver_id=?", userID)
 				}()
 				log.Printf("[WS] user online: %s device=%s", userID, device)
@@ -192,6 +200,9 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 									if uid != session.UserID {
 										hub.sendToUser(uid, wsEvent("read_receipt", receiptPayload))
 									}
+								}
+								if err := rRows.Err(); err != nil {
+									log.Printf("[WS] rows iteration error: %v", err)
 								}
 								rRows.Close()
 							}
@@ -242,6 +253,9 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 										updateConversation(convID, uid, content, now, true)
 										hub.sendToUser(uid, wsEvent("new_message", msgPayload))
 									}
+								}
+								if err := gRows.Err(); err != nil {
+									log.Printf("[WS] rows iteration error: %v", err)
 								}
 								gRows.Close()
 							}

@@ -47,14 +47,6 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  String _encodePassword(String password) {
-    return String.fromCharCodes(password.codeUnits.map((c) => c + 1));
-  }
-
-  String _decodePassword(String hash) {
-    return String.fromCharCodes(hash.codeUnits.map((c) => c - 1));
-  }
-
   Future<void> _handleLogin() async {
     final name = _nameController.text.trim();
     final password = _passwordController.text.trim();
@@ -83,9 +75,8 @@ class _LoginPageState extends State<LoginPage> {
         final resp = jsonDecode(response.body);
         // 后端返回 {success: true, data: {id, name, token, friendCode}}
         final user = resp['success'] == true ? resp['data'] : resp;
-        print('🔑 [Login] 登录响应: $resp');
-        print('🔑 [Login] 解包后 user: $user');
-        print('🔑 [Login] user token: ${user['token']}');
+        debugPrint('🔑 [Login] 登录响应: $resp');
+        debugPrint('🔑 [Login] 解包后 user: $user');
         if (mounted) {
           setState(() {
             _isLoading = false;

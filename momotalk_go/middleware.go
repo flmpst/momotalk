@@ -92,7 +92,10 @@ func checkWebSocketOrigin(r *http.Request) bool {
 	if origin == "" {
 		return true
 	}
-	return corsOrigin == "" || origin == corsOrigin
+	if corsOrigin == "" || corsOrigin == "*" {
+		return true
+	}
+	return origin == corsOrigin
 }
 
 type rateLimiter struct {

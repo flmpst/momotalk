@@ -144,6 +144,9 @@ func handleGetTimeline(w http.ResponseWriter, r *http.Request) {
 			"liked": liked == 1, "createdAt": createdAt,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Timeline] rows iteration error: %v", err)
+	}
 	if posts == nil {
 		posts = []map[string]interface{}{}
 	}
@@ -172,17 +175,27 @@ func handleLikePost(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	postID := strings.TrimPrefix(r.URL.Path, "/api/posts/")
 	postID = strings.TrimSuffix(postID, "/like")
+
+	tx, err := db.Begin()
+	if err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "database error")
+		return
+	}
+	defer tx.Rollback()
+
 	var cnt int
-	db.QueryRow("SELECT COUNT(*) FROM post_likes WHERE user_id=? AND post_id=?", userID, postID).Scan(&cnt)
+	tx.QueryRow("SELECT COUNT(*) FROM post_likes WHERE user_id=? AND post_id=?", userID, postID).Scan(&cnt)
 	if cnt > 0 {
 		log.Printf("[Timeline] unlike: user=%s post=%s", userID, postID)
-		dbExecLog("DELETE FROM post_likes WHERE user_id=? AND post_id=?", userID, postID)
-		dbExecLog("UPDATE posts SET likes_count = likes_count - 1 WHERE id=? AND likes_count > 0", postID)
+		tx.Exec("DELETE FROM post_likes WHERE user_id=? AND post_id=?", userID, postID)
+		tx.Exec("UPDATE posts SET likes_count = likes_count - 1 WHERE id=? AND likes_count > 0", postID)
+		tx.Commit()
 		jsonResponse(w, 200, map[string]bool{"liked": false})
 	} else {
 		log.Printf("[Timeline] like: user=%s post=%s", userID, postID)
-		dbExecLog("INSERT INTO post_likes (user_id, post_id) VALUES (?, ?)", userID, postID)
-		dbExecLog("UPDATE posts SET likes_count = likes_count + 1 WHERE id=?", postID)
+		tx.Exec("INSERT INTO post_likes (user_id, post_id) VALUES (?, ?)", userID, postID)
+		tx.Exec("UPDATE posts SET likes_count = likes_count + 1 WHERE id=?", postID)
+		tx.Commit()
 
 		peer := getPeer(userID)
 		hub.broadcastAll(wsEvent("new_like", map[string]interface{}{
@@ -244,16 +257,19 @@ func handlePostComments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer cRows.Close()
-		var comments []map[string]interface{}
-		for cRows.Next() {
-			var id, uid, name, avatar, content, replyTo, createdAt string
-			cRows.Scan(&id, &uid, &name, &avatar, &content, &replyTo, &createdAt)
-			comments = append(comments, map[string]interface{}{
-				"id": id, "userId": uid, "userName": name, "avatar": avatar,
-				"content": content, "replyToCommentId": nullStr(replyTo), "createdAt": createdAt,
-			})
-		}
-		if comments == nil {
+	var comments []map[string]interface{}
+	for cRows.Next() {
+		var id, uid, name, avatar, content, replyTo, createdAt string
+		cRows.Scan(&id, &uid, &name, &avatar, &content, &replyTo, &createdAt)
+		comments = append(comments, map[string]interface{}{
+			"id": id, "userId": uid, "userName": name, "avatar": avatar,
+			"content": content, "replyToCommentId": nullStr(replyTo), "createdAt": createdAt,
+		})
+	}
+	if err := cRows.Err(); err != nil {
+		log.Printf("[Timeline] rows iteration error: %v", err)
+	}
+	if comments == nil {
 			comments = []map[string]interface{}{}
 		}
 		jsonResponse(w, 200, comments)
@@ -292,6 +308,9 @@ func handleGetUserPosts(w http.ResponseWriter, r *http.Request) {
 			"content": content, "images": imageArr, "video": video,
 			"channel": ch, "likesCount": likesCount, "commentsCount": commentsCount, "createdAt": createdAt,
 		})
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Timeline] rows iteration error: %v", err)
 	}
 	if posts == nil {
 		posts = []map[string]interface{}{}

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 )
@@ -63,6 +64,9 @@ func handleSearchUsersImpl(w http.ResponseWriter, q string, limit int) {
 			"id": id, "name": name, "avatar": avatar, "bio": bio, "friendCode": fc,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Search] rows iteration error: %v", err)
+	}
 	if result == nil {
 		result = []map[string]interface{}{}
 	}
@@ -85,6 +89,9 @@ func handleSearchGroupsImpl(w http.ResponseWriter, q string, limit int) {
 		result = append(result, map[string]interface{}{
 			"id": id, "name": name, "groupCode": groupCode, "avatar": avatar, "createdAt": createdAt,
 		})
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Search] rows iteration error: %v", err)
 	}
 	if result == nil {
 		result = []map[string]interface{}{}
@@ -126,6 +133,9 @@ func handleSearchPostsImpl(w http.ResponseWriter, userID, q string, limit int) {
 			"liked": liked == 1, "createdAt": createdAt,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Search] rows iteration error: %v", err)
+	}
 	if posts == nil {
 		posts = []map[string]interface{}{}
 	}
@@ -166,6 +176,9 @@ func handleSearchMessagesImpl(w http.ResponseWriter, userID, q string, limit int
 			"content": content, "createdAt": createdAt,
 			"sender": map[string]string{"id": sID, "name": sName, "avatar": sAvatar},
 		})
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Search] rows iteration error: %v", err)
 	}
 	if result == nil {
 		result = []map[string]interface{}{}

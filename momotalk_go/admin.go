@@ -60,6 +60,9 @@ func handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 			&u.Role, &u.Banned, &u.BannedUntil, &u.LastSeen, &u.CreatedAt)
 		result = append(result, u)
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Admin] rows iteration error: %v", err)
+	}
 	if result == nil {
 		result = []User{}
 	}
@@ -173,6 +176,9 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 				var cid string
 				pRows.Scan(&cid)
 				db.Exec("DELETE FROM conversations WHERE id=?", cid)
+			}
+			if err := pRows.Err(); err != nil {
+				log.Printf("[Admin] rows iteration error: %v", err)
 			}
 			pRows.Close()
 		}

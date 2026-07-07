@@ -228,6 +228,9 @@ func handleGetGroupMembers(w http.ResponseWriter, r *http.Request) {
 			"userId": id, "userName": name, "avatar": avatar, "bio": bio, "role": role,
 		})
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[Group] rows iteration error: %v", err)
+	}
 	if result == nil {
 		result = []map[string]interface{}{}
 	}

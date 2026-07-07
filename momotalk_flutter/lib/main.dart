@@ -300,7 +300,6 @@ class _MainWindowState extends State<MainWindow> {
   void _connectWebSocket() {
     print('🏠 [MainWindow] _connectWebSocket 开始');
     print('🏠 [MainWindow] 连接地址: "$socketUrl"');
-    print('🏠 [MainWindow] 认证 token: "$myToken"');
 
     // 关闭旧连接，防止 onDone 触发死循环重连
     _wsClosing = true;
@@ -605,7 +604,6 @@ class _MainWindowState extends State<MainWindow> {
   Future<void> _sendMessage(String text) async {
     if (text.trim().isEmpty) return;
 
-    print('🏠 [MainWindow] 发送消息: $text');
 
     // 解析 JSON 内容，提取 body/files/mimes/names
     String body = text;
