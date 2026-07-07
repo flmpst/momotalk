@@ -7,13 +7,13 @@ Rectangle {
     height: 80
     color: window.surfaceColor
 
-    property string currentChannel: "public"
+    property string currentChannel: "PUBLIC"
     property var channels: []
     signal channelChanged(string channel)
 
     function _rebuildChannels() {
         channelModel.clear()
-        channelModel.append({id_: "public", name: "全部", avatar: ""})
+        channelModel.append({id_: "PUBLIC", name: "全部", avatar: ""})
         for (var i = 0; i < root.channels.length; i++) {
             var ch = root.channels[i]
             channelModel.append({
@@ -37,7 +37,7 @@ Rectangle {
 
         model: ListModel {
             id: channelModel
-            ListElement { id_: "public"; name: "全部"; avatar: "" }
+            ListElement { id_: "PUBLIC"; name: "全部"; avatar: "" }
         }
 
         delegate: Item {

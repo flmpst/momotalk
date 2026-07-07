@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:http/http.dart' as http;
 import 'package:system_tray/system_tray.dart';
-import 'package:flutter/services.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -236,12 +235,8 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
   Future<void> _initSystemTray() async {
     if (Platform.isAndroid) return;
     try {
-      final iconBytes = await rootBundle.load('assets/icon.png');
-      final tempDir = Directory.systemTemp;
-      final iconFile = File('${tempDir.path}/momotalk_icon.png');
-      await iconFile.writeAsBytes(iconBytes.buffer.asUint8List());
       await _systemTray.initSystemTray(
-        iconPath: iconFile.path,
+        iconPath: 'assets/icon.ico',
         toolTip: 'MoMoTalk',
       );
       _trayMenu = Menu();
