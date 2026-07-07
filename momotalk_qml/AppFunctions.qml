@@ -115,7 +115,7 @@ Item {
         window.currentChatType = chatType || "PRIVATE";
         console.log("📱 [打开聊天] 设置后 currentChatId:", window.currentChatId);
         // 直接调用你写好的加载历史函数
-        loadHistory(String(uid), chatType || "PRIVATE");
+        loadHistory();
     }
 
     // ACK 跟踪: clientMsgId -> msgIndex
@@ -505,13 +505,31 @@ Item {
     }
 
     // 加载聊天历史 (先本地加载，再从服务器同步)
-    function loadHistory(targetId, chatType) {
-        console.log("📂 [加载历史] 开始加载, targetId:", targetId, "chatType:", chatType);
+    function loadHistory() {
+        var targetId = window.currentChatId;
+        var chatType = window.currentChatType;
+        if (!targetId) return;
+        loadHistoryInternal(targetId, chatType, false);
+    }
+
+    function loadMoreMessages() {
+        var targetId = window.currentChatId;
+        var chatType = window.currentChatType;
+        if (!targetId) return;
+        if (window._isLoadingHistory) return;
+        window._isLoadingHistory = true;
+        loadHistoryInternal(targetId, chatType, true);
+    }
+
+    property var _loadMoreCallback: null
+
+    function loadHistoryInternal(targetId, chatType, more) {
+        console.log("📂 [加载历史] 开始加载, targetId:", targetId, "chatType:", chatType, "more:", more);
         console.log("📂 [加载历史] myUserId:", window.myUserId);
         var myUserId = window.myUserId;
 
         // 1. 先从本地加载
-        messageModel.clear();
+        if (!more) messageModel.clear();
         var localMessages = loadHistoryFromLocal(targetId, chatType || "PRIVATE");
         localMessages.forEach(function(msg) {
             var content = msg.content || "";
@@ -543,7 +561,12 @@ Item {
         console.log("📂 [本地历史] 加载完成, 条数:", messageModel.count);
 
         // 2. 从服务器拉取历史记录
-        var url = window.serverUrl + "/api/messages/" + targetId + "?limit=50";
+        var limit = more ? 30 : 50;
+        var url = window.serverUrl + "/api/messages/" + targetId + "?limit=" + limit;
+        if (more && messageModel.count > 0) {
+            var oldestId = messageModel.get(0).msgId;
+            if (oldestId) url += "&lastId=" + oldestId;
+        }
         console.log("🌐 [服务器历史] 请求URL:", url);
         var xhr = new XMLHttpRequest();
         xhr.open("GET", url);
@@ -569,36 +592,67 @@ Item {
                             });
                         });
 
-                        // 重新加载本地数据（确保去重和排序）
-                        messageModel.clear();
-                        localMessages = loadHistoryFromLocal(targetId, chatType || "PRIVATE");
-                        localMessages.forEach(function(msg) {
-                            var content = msg.content || "";
-                            var replyData = null;
-                            var mentionsData = null;
-                            try {
-                                var parsed = JSON.parse(content);
-                                if (parsed && typeof parsed === "object") {
-                                    if (parsed.body !== undefined) content = parsed.body;
-                                    if (parsed.reply) replyData = parsed.reply;
-                                    if (parsed.mentions) mentionsData = parsed.mentions;
-                                }
-                            } catch(e) {}
-                            messageModel.append({
-                                "msgId": msg.msgId || "",
-                                "content": content,
-                                "rawContent": msg.content || "",
-                                "isMe": String(msg.senderId) === String(myUserId),
-                                "sending": false,
-                                "failed": false,
-                                "time": msg.createdAt || "",
-                                "edited": false,
-                                "read": false,
-                                "reply": replyData,
-                                "mentions": mentionsData
+                        if (more) {
+                            // 追加到前面（更旧的消息）
+                            data.reverse().forEach(function(msg) {
+                                var content = msg.content || "";
+                                var replyData = null;
+                                var mentionsData = null;
+                                try {
+                                    var parsed = JSON.parse(content);
+                                    if (parsed && typeof parsed === "object") {
+                                        if (parsed.body !== undefined) content = parsed.body;
+                                        if (parsed.reply) replyData = parsed.reply;
+                                        if (parsed.mentions) mentionsData = parsed.mentions;
+                                    }
+                                } catch(e) {}
+                                messageModel.insert(0, {
+                                    "msgId": msg.id || "",
+                                    "content": content,
+                                    "rawContent": msg.content || "",
+                                    "isMe": String(msg.senderId) === String(myUserId),
+                                    "sending": false,
+                                    "failed": false,
+                                    "time": msg.createdAt || "",
+                                    "edited": false,
+                                    "read": false,
+                                    "reply": replyData,
+                                    "mentions": mentionsData
+                                });
                             });
-                        });
+                        } else {
+                            // 重新加载本地数据（确保去重和排序）
+                            messageModel.clear();
+                            localMessages = loadHistoryFromLocal(targetId, chatType || "PRIVATE");
+                            localMessages.forEach(function(msg) {
+                                var content = msg.content || "";
+                                var replyData = null;
+                                var mentionsData = null;
+                                try {
+                                    var parsed = JSON.parse(content);
+                                    if (parsed && typeof parsed === "object") {
+                                        if (parsed.body !== undefined) content = parsed.body;
+                                        if (parsed.reply) replyData = parsed.reply;
+                                        if (parsed.mentions) mentionsData = parsed.mentions;
+                                    }
+                                } catch(e) {}
+                                messageModel.append({
+                                    "msgId": msg.msgId || "",
+                                    "content": content,
+                                    "rawContent": msg.content || "",
+                                    "isMe": String(msg.senderId) === String(myUserId),
+                                    "sending": false,
+                                    "failed": false,
+                                    "time": msg.createdAt || "",
+                                    "edited": false,
+                                    "read": false,
+                                    "reply": replyData,
+                                    "mentions": mentionsData
+                                });
+                            });
+                        }
                         console.log("📥 [最终历史] 加载完成, 总条数:", messageModel.count);
+                        if (more && window._isLoadingHistory) window._isLoadingHistory = false;
                     } catch(e) {
                         console.error("🌐 [服务器历史] 解析响应失败:", e);
                     }

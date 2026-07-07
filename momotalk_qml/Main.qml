@@ -132,6 +132,8 @@ Window {
     property string currentChatName: ""
     property string currentChatType: "PRIVATE" // 新增：聊天类型 PRIVATE/GROUP
     property string typingUserName: "" // 正在输入的用户
+    property bool _isLoadingHistory: false
+    property bool _hasMoreHistory: true
 
     // 响应式判断：宽度小于 600px 视为手机模式
     property bool isMobile: width < 600

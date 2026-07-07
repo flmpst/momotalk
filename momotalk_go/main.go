@@ -58,12 +58,16 @@ func main() {
 	mux.HandleFunc("/api/system/config", cors(logRequest(handleSystemConfig)))
 	mux.HandleFunc("/api/system/capabilities", cors(logRequest(handleSystemCapabilities)))
 
-	mux.HandleFunc("/api/auth/register", cors(logRequest(rateLimit(handleRegister))))
-	mux.HandleFunc("/api/auth/login", cors(logRequest(rateLimit(handleLogin))))
-	mux.HandleFunc("/api/auth/me", cors(logRequest(authenticate(handleGetMe))))
-	mux.HandleFunc("/api/auth/profile", cors(logRequest(authenticate(handleUpdateProfile))))
+	authAPI := func(h http.HandlerFunc) http.HandlerFunc {
+		return cors(bodyLimit(logRequest(authenticate(h))))
+	}
 
-	mux.HandleFunc("/api/users/", cors(logRequest(authenticate(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/auth/register", cors(bodyLimit(logRequest(rateLimit(handleRegister)))))
+	mux.HandleFunc("/api/auth/login", cors(bodyLimit(logRequest(rateLimit(handleLogin)))))
+	mux.HandleFunc("/api/auth/me", authAPI(handleGetMe))
+	mux.HandleFunc("/api/auth/profile", authAPI(handleUpdateProfile))
+
+	mux.HandleFunc("/api/users/", authAPI(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/users/")
 		parts := strings.Split(path, "/")
 		if len(parts) >= 2 && parts[1] == "posts" {
@@ -71,34 +75,34 @@ func main() {
 		} else {
 			handleGetUser(w, r)
 		}
-	}))))
+	}))
 
-	mux.HandleFunc("/api/friends/add", cors(logRequest(authenticate(handleAddFriend))))
-	mux.HandleFunc("/api/friends/list", cors(logRequest(authenticate(handleFriendList))))
-	mux.HandleFunc("/api/follow", cors(logRequest(authenticate(handleFollow))))
-	mux.HandleFunc("/api/follow/", cors(logRequest(authenticate(handleUnfollow))))
-	mux.HandleFunc("/api/following", cors(logRequest(authenticate(handleGetFollowing))))
+	mux.HandleFunc("/api/friends/add", authAPI(handleAddFriend))
+	mux.HandleFunc("/api/friends/list", authAPI(handleFriendList))
+	mux.HandleFunc("/api/follow", authAPI(handleFollow))
+	mux.HandleFunc("/api/follow/", authAPI(handleUnfollow))
+	mux.HandleFunc("/api/following", authAPI(handleGetFollowing))
 
-	mux.HandleFunc("/api/friends/request", cors(logRequest(authenticate(handleFriendRequestAdd))))
-	mux.HandleFunc("/api/friends/accept", cors(logRequest(authenticate(handleFriendRequestAccept))))
-	mux.HandleFunc("/api/friends/reject", cors(logRequest(authenticate(handleFriendRequestReject))))
-	mux.HandleFunc("/api/friends/requests", cors(logRequest(authenticate(handleFriendRequestList))))
+	mux.HandleFunc("/api/friends/request", authAPI(handleFriendRequestAdd))
+	mux.HandleFunc("/api/friends/accept", authAPI(handleFriendRequestAccept))
+	mux.HandleFunc("/api/friends/reject", authAPI(handleFriendRequestReject))
+	mux.HandleFunc("/api/friends/requests", authAPI(handleFriendRequestList))
 
-	mux.HandleFunc("/api/conversations", cors(logRequest(authenticate(handleGetConversations))))
-	mux.HandleFunc("/api/conversations/", cors(logRequest(authenticate(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/conversations", authAPI(handleGetConversations))
+	mux.HandleFunc("/api/conversations/", authAPI(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "PATCH" {
 			handleUpdateConversation(w, r)
 		} else {
 			handleGetConversation(w, r)
 		}
-	}))))
+	}))
 
-	mux.HandleFunc("/api/messages", cors(logRequest(authenticate(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/messages", authAPI(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
 			handleSendMessage(w, r)
 		}
-	}))))
-	mux.HandleFunc("/api/messages/", cors(logRequest(authenticate(func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("/api/messages/", authAPI(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/messages/")
 		if strings.HasSuffix(path, "/revoke") {
 			handleRevokeMessage(w, r)
@@ -109,14 +113,14 @@ func main() {
 		} else {
 			handleGetMessages(w, r)
 		}
-	}))))
+	}))
 
-	mux.HandleFunc("/api/groups/create", cors(logRequest(authenticate(handleCreateGroup))))
-	mux.HandleFunc("/api/groups/join", cors(logRequest(authenticate(handleJoinGroup))))
-	mux.HandleFunc("/api/groups/leave", cors(logRequest(authenticate(handleLeaveGroup))))
-	mux.HandleFunc("/api/groups/destroy", cors(logRequest(authenticate(handleDestroyGroup))))
-	mux.HandleFunc("/api/groups/kick", cors(logRequest(authenticate(handleKickMember))))
-	mux.HandleFunc("/api/groups/", cors(logRequest(authenticate(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/groups/create", authAPI(handleCreateGroup))
+	mux.HandleFunc("/api/groups/join", authAPI(handleJoinGroup))
+	mux.HandleFunc("/api/groups/leave", authAPI(handleLeaveGroup))
+	mux.HandleFunc("/api/groups/destroy", authAPI(handleDestroyGroup))
+	mux.HandleFunc("/api/groups/kick", authAPI(handleKickMember))
+	mux.HandleFunc("/api/groups/", authAPI(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/groups/")
 		parts := strings.Split(path, "/")
 		if len(parts) >= 2 && parts[1] == "members" {
@@ -128,14 +132,14 @@ func main() {
 		} else {
 			handleGetGroupInfo(w, r)
 		}
-	}))))
+	}))
 
 	mux.HandleFunc("/api/upload", cors(logRequest(authenticate(handleUpload))))
 	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
 
-	mux.HandleFunc("/api/posts", cors(logRequest(authenticate(handleCreatePost))))
-	mux.HandleFunc("/api/timeline", cors(logRequest(authenticate(handleGetTimeline))))
-	mux.HandleFunc("/api/posts/", cors(logRequest(authenticate(func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/api/posts", authAPI(handleCreatePost))
+	mux.HandleFunc("/api/timeline", authAPI(handleGetTimeline))
+	mux.HandleFunc("/api/posts/", authAPI(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/posts/")
 		if r.Method == "DELETE" {
 			handleDeletePost(w, r)
@@ -144,9 +148,9 @@ func main() {
 		} else if strings.HasSuffix(path, "/comments") {
 			handlePostComments(w, r)
 		}
-	}))))
+	}))
 
-	mux.HandleFunc("/api/search", cors(logRequest(authenticate(handleSearch))))
+	mux.HandleFunc("/api/search", authAPI(handleSearch))
 
 	mux.HandleFunc("/api/admin/stats", cors(logRequest(adminOnly(handleAdminStats))))
 	mux.HandleFunc("/api/admin/users", cors(logRequest(adminOnly(handleAdminUsers))))

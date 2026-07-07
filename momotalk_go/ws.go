@@ -40,8 +40,10 @@ func notifyFriendsStatus(userID string, online bool) {
 }
 
 const (
-	maxWSMessageSize = 65536
-	maxSessionsPerUser = 10
+	maxWSMessageSize    = 65536
+	maxSessionsPerUser  = 10
+	maxWSWriteRate      = 30
+	wsWriteRateInterval = time.Second
 )
 var upgrader = websocket.Upgrader{CheckOrigin: checkWebSocketOrigin}
 
@@ -287,7 +289,15 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				log.Printf("WebSocket writer recovered: %v", r)
 			}
 		}()
+		ticker := time.NewTicker(wsWriteRateInterval)
+		defer ticker.Stop()
+		writeBudget := maxWSWriteRate
 		for msg := range session.send {
+			if writeBudget <= 0 {
+				<-ticker.C
+				writeBudget = maxWSWriteRate
+			}
+			writeBudget--
 			if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
 				break
 			}

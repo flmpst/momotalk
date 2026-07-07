@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../models/ui_message.dart';
+import '../widgets/message_search_delegate.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -23,6 +24,9 @@ class ChatPage extends StatefulWidget {
   final String token;
   final void Function(String text)? onForward;
   final ValueNotifier<int>? refreshNotifier;
+  final VoidCallback? onLoadMore;
+  final bool hasMore;
+  final bool isLoadingHistory;
 
   const ChatPage({
     Key? key,
@@ -39,6 +43,9 @@ class ChatPage extends StatefulWidget {
     this.token = '',
     this.onForward,
     this.refreshNotifier,
+    this.onLoadMore,
+    this.hasMore = true,
+    this.isLoadingHistory = false,
   }) : super(key: key);
 
   @override
@@ -90,10 +97,19 @@ class ChatPageState extends State<ChatPage> {
     super.dispose();
   }
 
+  bool _scrollAtTop = false;
+
   void _onScroll() {
     final show = !_isNearBottom;
     if (show != _showScrollDown) {
       setState(() => _showScrollDown = show);
+    }
+    final atTop = _scrollController.hasClients && _scrollController.offset <= 0;
+    if (atTop && !_scrollAtTop && widget.hasMore && !widget.isLoadingHistory) {
+      _scrollAtTop = true;
+      widget.onLoadMore?.call();
+    } else if (!atTop) {
+      _scrollAtTop = false;
     }
   }
 
@@ -136,6 +152,17 @@ class ChatPageState extends State<ChatPage> {
     } catch (e) {
       return null;
     }
+  }
+
+  void _openSearch() {
+    showSearch<String?>(
+      context: context,
+      delegate: MessageSearchDelegate(
+        serverUrl: widget.serverUrl,
+        token: widget.token,
+        conversationId: widget.chatId,
+      ),
+    );
   }
 
   void _showMessageMenu(UiMessage message) {
@@ -200,8 +227,18 @@ class ChatPageState extends State<ChatPage> {
     }
   }
 
+  String? _editingMsgId;
+
   void _editMessage(UiMessage message) {
+    _editingMsgId = message.msgId;
     _messageController.text = message.body;
+    _focusNode.requestFocus();
+  }
+
+  void _cancelEditing() {
+    _editingMsgId = null;
+    _messageController.clear();
+    _focusNode.unfocus();
   }
 
   void _showImagePreview(String url) {
@@ -266,6 +303,17 @@ class ChatPageState extends State<ChatPage> {
   void _handleSend() async {
     final text = _messageController.text.trim();
     if (text.isEmpty && _pendingImages.isEmpty && _pendingVideo.isEmpty && _pendingFiles.isEmpty) return;
+
+    // 编辑模式：发送编辑请求
+    if (_editingMsgId != null) {
+      final resp = await _apiRequest('POST', '/api/messages/$_editingMsgId/edit', body: {'content': text});
+      if (resp != null && resp.statusCode == 200) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('消息已编辑')));
+      }
+      setState(() => _editingMsgId = null);
+      _messageController.clear();
+      return;
+    }
 
     final uploadedUrls = <String>[];
 
@@ -412,6 +460,10 @@ class ChatPageState extends State<ChatPage> {
               )
             : null,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.search, color: Colors.white),
+            onPressed: _openSearch,
+          ),
           if (widget.chatType == "GROUP")
             IconButton(
               icon: const Icon(Icons.settings, color: Colors.white),
@@ -428,6 +480,12 @@ class ChatPageState extends State<ChatPage> {
       ),
       body: Column(
         children: [
+          // 加载更多指示器
+          if (widget.isLoadingHistory)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+            ),
           // 消息列表
           Expanded(
             child: ListView.builder(
@@ -785,6 +843,24 @@ class ChatPageState extends State<ChatPage> {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // 编辑指示
+              if (_editingMsgId != null)
+                Container(
+                  color: AppColors.primary(context).withOpacity(0.1),
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit, size: 16, color: AppColors.primary(context)),
+                      const SizedBox(width: 8),
+                      Text('编辑消息', style: TextStyle(color: AppColors.primary(context), fontSize: 12)),
+                      const Spacer(),
+                      GestureDetector(
+                        onTap: _cancelEditing,
+                        child: Icon(Icons.close, size: 16, color: AppColors.subtitle(context)),
+                      ),
+                    ],
+                  ),
+                ),
               if (widget.typingUserName.isNotEmpty)
                 Container(
                   color: AppColors.surface(context),

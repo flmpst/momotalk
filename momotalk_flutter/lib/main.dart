@@ -150,6 +150,10 @@ class _MainWindowState extends State<MainWindow> {
   // 好友请求列表
   List<Map<String, dynamic>> _friendRequests = [];
 
+  // 分页状态
+  bool _hasMoreHistory = true;
+  bool _isLoadingHistory = false;
+
   // 正在输入的用户名
   String _typingUserName = '';
 
@@ -888,22 +892,30 @@ class _MainWindowState extends State<MainWindow> {
     }
   }
 
-  Future<void> _loadHistory(String targetId, String chatType) async {
-    print('🏠 [MainWindow] 开始加载历史消息: $targetId, $chatType');
-    final response = await _apiRequest('GET', '/api/messages/$targetId?limit=50');
+  Future<void> _loadHistory(String targetId, String chatType, {bool more = false}) async {
+    if (_isLoadingHistory) return;
+    _isLoadingHistory = true;
+
+    final oldestId = messages.isNotEmpty ? messages.first.msgId : '';
+    final limit = more ? 30 : 50;
+    var path = '/api/messages/$targetId?limit=$limit';
+    if (more && oldestId.isNotEmpty) path += '&lastId=$oldestId';
+
+    print('🏠 [MainWindow] 加载历史消息: $targetId, more=$more, path=$path');
+    final response = await _apiRequest('GET', path);
     if (response == null || response.statusCode != 200) {
-      print('🏠 [MainWindow] 加载历史消息失败: ${response?.statusCode}');
+      _isLoadingHistory = false;
       return;
     }
 
     final data = _unwrapResponse(response);
     print('🏠 [MainWindow] 历史消息加载成功: ${data.length} 条');
     setState(() {
-      messages.clear();
+      if (!more) messages.clear();
+      final parsed = <UiMessage>[];
       for (var msg in data) {
         final sender = msg['sender'] ?? {};
         
-        // 解析 content 字段（兼容多种格式）
         Map<String, dynamic> contentData = {};
         final content = msg['content'];
         
@@ -919,7 +931,7 @@ class _MainWindowState extends State<MainWindow> {
           contentData = {'body': content.toString()};
         }
         
-        messages.add(UiMessage.fromServerMessage({
+        parsed.add(UiMessage.fromServerMessage({
           'msgId': msg['id'] ?? '',
           'senderId': msg['senderId'],
           'receiverId': msg['receiverId'] ?? targetId,
@@ -937,8 +949,19 @@ class _MainWindowState extends State<MainWindow> {
           'names': contentData['names'] ?? [],
         }));
       }
+      if (more) {
+        messages.insertAll(0, parsed.reversed);
+      } else {
+        messages.addAll(parsed);
+      }
+      _hasMoreHistory = parsed.length >= limit;
     });
+    _isLoadingHistory = false;
     _messageRefreshNotifier.value++;
+  }
+
+  void _loadMoreHistory() {
+    _loadHistory(currentChatId, currentChatType, more: true);
   }
 
   @override
@@ -1120,6 +1143,7 @@ class _MainWindowState extends State<MainWindow> {
                         onToggleTheme: () {
                           cs.cycleThemeMode();
                         },
+                        friendRequestCount: _friendRequestCount,
                       ),
                     ),
                     Expanded(
@@ -1138,9 +1162,12 @@ class _MainWindowState extends State<MainWindow> {
                               },
                               onOpenGroupManage: _showGroupManageDialog,
                               onTyping: _sendTyping,
-                          onForward: _forwardMessage,
+                              onForward: _forwardMessage,
                               typingUserName: _typingUserName,
                               refreshNotifier: _messageRefreshNotifier,
+                              onLoadMore: _loadMoreHistory,
+                              hasMore: _hasMoreHistory,
+                              isLoadingHistory: _isLoadingHistory,
                             ),
                     ),
                   ],
@@ -1356,6 +1383,9 @@ class _MainWindowState extends State<MainWindow> {
               onForward: _forwardMessage,
               typingUserName: _typingUserName,
               refreshNotifier: _messageRefreshNotifier,
+              onLoadMore: _loadMoreHistory,
+              hasMore: _hasMoreHistory,
+              isLoadingHistory: _isLoadingHistory,
             ),
           ),
         );
@@ -1373,6 +1403,7 @@ class _MainWindowState extends State<MainWindow> {
       onToggleTheme: () {
         cs.cycleThemeMode();
       },
+      friendRequestCount: _friendRequestCount,
     );
   }
 
@@ -1491,6 +1522,8 @@ class _MainWindowState extends State<MainWindow> {
       ),
     );
   }
+
+  int get _friendRequestCount => _friendRequests.length;
 
   void _loadFriendRequests() async {
     final response = await _apiRequest('GET', '/api/friends/requests');
@@ -1752,10 +1785,34 @@ class _MainWindowState extends State<MainWindow> {
             currentUserId: myUserId,
             members: members,
             onLeaveGroup: () async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('确认退出'),
+                  content: const Text('确定要退出该群组吗？'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('退出', style: TextStyle(color: Colors.red))),
+                  ],
+                ),
+              );
+              if (confirm != true) return;
               await _leaveGroup();
               Navigator.pop(context);
             },
             onKickMember: (userId) async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('确认踢出'),
+                  content: const Text('确定要踢出该成员吗？'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('踢出', style: TextStyle(color: Colors.red))),
+                  ],
+                ),
+              );
+              if (confirm != true) return;
               await _kickMember(userId);
               _getGroupMembers().then((updatedMembers) {
                 Navigator.pop(context);
@@ -1763,6 +1820,18 @@ class _MainWindowState extends State<MainWindow> {
               });
             },
             onDestroyGroup: () async {
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text('确认解散'),
+                  content: const Text('确定要解散该群组吗？此操作不可撤销！'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+                    TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('解散', style: TextStyle(color: Colors.red))),
+                  ],
+                ),
+              );
+              if (confirm != true) return;
               await _destroyGroup();
               Navigator.pop(context);
             },

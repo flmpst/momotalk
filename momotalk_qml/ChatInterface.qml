@@ -14,6 +14,7 @@ Page {
     property var pendingImages: []
     property var pendingFiles: []
     property string pendingVideo: ""
+    property string _editingMsgId: ""
     signal sendMessage(string text)
     signal openGroupManage()
     signal forwardMessage(string text)
@@ -50,6 +51,7 @@ Page {
             visible: msgContextMenu.isMe
             text: "编辑"
             onTriggered: {
+                chatPage._editingMsgId = msgContextMenu.msgId;
                 inputField.text = msgContextMenu.content;
                 inputField.forceActiveFocus();
             }
@@ -401,6 +403,27 @@ Page {
         var text = inputField.text.trim()
         if (text === "" && pendingImages.length === 0 && pendingVideo === "" && pendingFiles.length === 0) return
 
+        // 编辑模式
+        if (chatPage._editingMsgId !== "") {
+            var xhr = new XMLHttpRequest();
+            xhr.open("POST", window.serverUrl + "/api/messages/" + chatPage._editingMsgId + "/edit");
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState === XMLHttpRequest.DONE) {
+                    if (xhr.status === 200) {
+                        console.log("✏️ 消息已编辑:", chatPage._editingMsgId);
+                    } else {
+                        console.log("❌ 编辑失败:", xhr.status, xhr.responseText);
+                    }
+                }
+            };
+            xhr.send(JSON.stringify({ "content": text }));
+            chatPage._editingMsgId = "";
+            inputField.text = "";
+            return;
+        }
+
         if (pendingImages.length === 0 && pendingFiles.length === 0 && pendingVideo === "") {
             chatPage.sendMessage(text)
             inputField.text = ""
@@ -439,11 +462,27 @@ Page {
         Label { text: chatPage.chatName; anchors.centerIn: parent; font.bold: true; font.pixelSize: 16; color: window.surfaceColor }
     }
 
+    Rectangle {
+        width: parent.width
+        height: 30
+        visible: window._isLoadingHistory
+        z: 2
+        color: "transparent"
+        BusyIndicator { anchors.centerIn: parent; running: parent.visible; height: 20; width: 20 }
+    }
+
     ListView {
         id: msgList
         anchors.fill: parent; anchors.margins: 15
         model: chatPage.modelData; spacing: 15; clip: true
         onCountChanged: Qt.callLater(msgList.positionViewAtEnd)
+        property real prevY: 0
+        onContentYChanged: {
+            if (contentY <= 0 && prevY > 0 && window._hasMoreHistory && !window._isLoadingHistory) {
+                func.loadMoreMessages();
+            }
+            prevY = contentY;
+        }
         delegate: RowLayout {
             width: msgList.width
             layoutDirection: model.isMe ? Qt.RightToLeft : Qt.LeftToRight
@@ -866,8 +905,28 @@ Page {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 24
+            color: Qt.rgba(window.primaryColor.r, window.primaryColor.g, window.primaryColor.b, 0.1)
+            visible: chatPage._editingMsgId !== ""
+            RowLayout {
+                anchors.fill: parent; anchors.leftMargin: 15; anchors.rightMargin: 15
+                spacing: 6
+                Text {
+                    text: "✏️ 编辑消息"
+                    color: window.primaryColor; font.pixelSize: 11; font.italic: true
+                }
+                Item { Layout.fillWidth: true }
+                Text {
+                    text: "取消"
+                    color: window.primaryColor; font.pixelSize: 11
+                    MouseArea { anchors.fill: parent; onClicked: { chatPage._editingMsgId = ""; inputField.text = "" } }
+                }
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 24
             color: window.surfaceColor
-            visible: window.typingUserName !== ""
+            visible: window.typingUserName !== "" && chatPage._editingMsgId === ""
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: 15
                 spacing: 6

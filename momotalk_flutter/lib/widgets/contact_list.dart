@@ -17,6 +17,7 @@ class ContactList extends StatefulWidget {
   final void Function(String)? onPinToggle;
   final void Function(String)? onMuteToggle;
   final VoidCallback? onSearch;
+  final int friendRequestCount;
 
   const ContactList({
     Key? key,
@@ -35,6 +36,7 @@ class ContactList extends StatefulWidget {
     this.onPinToggle,
     this.onMuteToggle,
     this.onSearch,
+    this.friendRequestCount = 0,
   }) : super(key: key);
 
   @override
@@ -126,7 +128,25 @@ class _ContactListState extends State<ContactList> {
                       onTap: widget.onAddContact,
                     ),
                     PopupMenuItem(
-                      child: Text('好友请求'),
+                      child: Row(
+                        children: [
+                          Text('好友请求'),
+                          if (widget.friendRequestCount > 0) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: Colors.red,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                '${widget.friendRequestCount}',
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       onTap: widget.onFriendRequests,
                     ),
                     PopupMenuItem(

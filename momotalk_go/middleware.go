@@ -156,6 +156,15 @@ func (rl *rateLimiter) allow(key string) bool {
 
 var authLimiter = newRateLimiter(5, 10)
 
+func bodyLimit(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodySize)
+		}
+		next(w, r)
+	}
+}
+
 func rateLimit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ip := r.RemoteAddr
