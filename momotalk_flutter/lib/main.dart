@@ -23,6 +23,7 @@ import 'widgets/admin_panel_dialog.dart';
 import 'widgets/device_manage_dialog.dart';
 import 'theme/app_colors.dart';
 import 'services/timeline_service.dart';
+import 'services/notification_service.dart';
 import 'l10n/app_localizations.dart';
 
 void main() {
@@ -91,7 +92,7 @@ class MainWindow extends StatefulWidget {
 
 /// 主窗口状态类
 /// 管理全局状态变量和业务逻辑
-class _MainWindowState extends State<MainWindow> {
+class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
   String get _deviceType {
     if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) return 'pc';
     if (Platform.isAndroid) return MediaQuery.of(context).size.shortestSide >= 600 ? 'pad' : 'phone';
@@ -138,6 +139,12 @@ class _MainWindowState extends State<MainWindow> {
 
   // 响应式判断
   bool get isMobile => MediaQuery.of(context).size.width < 600;
+
+  // 通知服务
+  final NotificationService _notificationService = NotificationService();
+
+  // 应用生命周期
+  bool _isAppActive = true;
 
   // 当前页面：0=聊天，1=我的
   int currentPage = 0;
@@ -209,6 +216,11 @@ class _MainWindowState extends State<MainWindow> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _notificationService.init().then((_) {
+      _notificationService.requestAndroidPermission();
+    });
+    _notificationService.onNotificationTap = _onNotificationTap;
     _checkAutoLogin();
   }
 
@@ -580,9 +592,21 @@ class _MainWindowState extends State<MainWindow> {
       _messageRefreshNotifier.value++;
     }
 
+    // 窗口不在前台或收到非当前对话消息时弹通知
+    if (_isAppActive && isCurrentChat) {
+      // 用户正在看这个对话，不弹
+    } else {
+      _sendNotification(data, chatType, content, conversationId);
+    }
+
     // 刷新会话列表
     if (!mounted) return;
     _loadConversations();
+  }
+
+  String _previewContent(String content, [int maxLen = 80]) {
+    final clean = content.replaceAll(RegExp(r'[\r\n]+'), ' ');
+    return clean.length > maxLen ? '${clean.substring(0, maxLen)}...' : clean;
   }
 
   void _handleGroupDestroyed(Map<String, dynamic> data) {
@@ -594,6 +618,25 @@ class _MainWindowState extends State<MainWindow> {
         messages.clear();
       });
     }
+  }
+
+  void _sendNotification(Map<String, dynamic> data, String chatType, String content, String? conversationId) {
+    final senderName = (data['sender'] is Map) ? (data['sender'] as Map)['name'] as String? : null;
+    String title;
+    String body;
+    if (chatType == 'GROUP') {
+      final groupName = currentChatName.isNotEmpty ? currentChatName : '群聊';
+      title = groupName;
+      body = '${senderName ?? '未知'}: ${_previewContent(content)}';
+    } else {
+      title = senderName ?? '消息';
+      body = _previewContent(content);
+    }
+    _notificationService.showMessageNotification(
+      title: title,
+      body: body,
+      conversationId: conversationId,
+    );
   }
 
   void _handleMessageAck(String clientMsgId, String msgId) {
@@ -970,6 +1013,25 @@ class _MainWindowState extends State<MainWindow> {
 
   void _loadMoreHistory() {
     _loadHistory(currentChatId, currentChatType, more: true);
+  }
+  
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isAppActive = state == AppLifecycleState.resumed;
+  }
+
+  void _onNotificationTap(String? conversationId) {
+    if (conversationId == null || conversationId.isEmpty) return;
+    if (mounted) {
+      setState(() {
+        currentChatId = conversationId;
+        currentPage = 0;
+        currentChatType = 'PRIVATE';
+      });
+      _loadMessages();
+      _loadConversations();
+      _messageRefreshNotifier.value++;
+    }
   }
 
   @override
@@ -2025,6 +2087,7 @@ class _MainWindowState extends State<MainWindow> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _wsClosing = true;
     _socketSubscription?.cancel();
     for (final timer in _pendingTimers) {

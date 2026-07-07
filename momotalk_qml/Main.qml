@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtWebSockets
 import QtCore
+import Qt.labs.platform
 
 /// MoMoTalk QML 主窗口
 /// 蔚蓝档案 Momotalk 风格的即时通讯应用（KDE/lxqt 桌面版）
@@ -33,6 +34,21 @@ Window {
 
     // --- 无边框与窗口标志 ---
     flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint
+
+    // --- 窗口状态跟踪 ---
+    property bool _windowActive: true
+
+    onActiveChanged: _windowActive = window.active
+
+    // --- 桌面通知 ---
+    Notification {
+        id: desktopNotification
+    }
+
+    function _previewContent(text) {
+        var clean = text.replace(/[\r\n]+/g, " ");
+        return clean.length > 80 ? clean.substring(0, 80) + "…" : clean;
+    }
 
     // --- 深色模式：跟随系统，可通过 Settings 覆盖 ---
     property bool darkMode: Qt.styleHints.colorScheme === Qt.Dark
@@ -337,6 +353,24 @@ Window {
                             "reply": msgReply,
                             "mentions": msgMentions
                         });
+                    }
+                    // 窗口后台或不在当前对话时弹通知
+                    if (!window._windowActive || !isCurrentChat) {
+                        var senderName = "";
+                        if (payload.sender && typeof payload.sender === "object")
+                            senderName = payload.sender.name || "";
+                        var notificationTitle = "";
+                        var notificationBody = "";
+                        if (payload.chatType === "GROUP") {
+                            notificationTitle = window.currentChatName || "群聊";
+                            notificationBody = senderName + ": " + window._previewContent(payload.content || "");
+                        } else {
+                            notificationTitle = senderName || "消息";
+                            notificationBody = window._previewContent(payload.content || "");
+                        }
+                        desktopNotification.title = notificationTitle;
+                        desktopNotification.body = notificationBody;
+                        desktopNotification.show();
                     }
                     func.loadContacts(); // 刷新侧边栏预览
                 } else if (eventType === "group_destroyed") {
