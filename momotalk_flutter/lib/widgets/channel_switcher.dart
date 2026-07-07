@@ -46,10 +46,11 @@ class ChannelSwitcher extends StatelessWidget {
     return GestureDetector(
       onTap: () => onChannelChanged(id),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 50,
-            height: 50,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
@@ -61,11 +62,11 @@ class ChannelSwitcher extends StatelessWidget {
             ),
             child: avatar != null && avatar.isNotEmpty
                 ? CircleAvatar(
-                    radius: 23,
+                    radius: 18,
                     backgroundImage: NetworkImage(avatar),
                   )
                 : CircleAvatar(
-                    radius: 23,
+                    radius: 18,
                     backgroundColor: AppColors.surfaceVariant(context),
                     child: Text(
                       name.isNotEmpty ? name[0] : '?',
@@ -76,11 +77,13 @@ class ChannelSwitcher extends StatelessWidget {
                     ),
                   ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 10,
               color: isSelected
                   ? AppColors.primary(context)
                   : AppColors.subtitle(context),
@@ -89,9 +92,9 @@ class ChannelSwitcher extends StatelessWidget {
           ),
           if (isSelected)
             Container(
-              width: 4,
-              height: 4,
-              margin: const EdgeInsets.only(top: 2),
+              width: 3,
+              height: 3,
+              margin: const EdgeInsets.only(top: 1),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: AppColors.primary(context),

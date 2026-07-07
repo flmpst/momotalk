@@ -339,6 +339,7 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
     _saveTokenToStorage(finalToken);
     _connectWebSocket();
     _loadConversations();
+    _cachedTimelinePage = null; // invalidate so TimelinePage re-created with new token
   }
   
   Future<void> _saveTokenToStorage(String token) async {
