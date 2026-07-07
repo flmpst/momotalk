@@ -13,12 +13,18 @@ class NotificationService {
       requestSoundPermission: false,
     );
     const linuxSettings = LinuxInitializationSettings(defaultActionName: 'Open');
+    const windowsSettings = WindowsInitializationSettings(
+      appName: 'MoMoTalk',
+      appUserModelId: 'MoMoTalk.MoMoTalk',
+      guid: '{38b87be3-68f4-4a9d-bf38-e9cfb2b7ac97}',
+    );
 
     await _plugin.initialize(
-      const InitializationSettings(
+      settings: const InitializationSettings(
         android: androidSettings,
         iOS: iosSettings,
         linux: linuxSettings,
+        windows: windowsSettings,
       ),
       onDidReceiveNotificationResponse: (response) {
         onNotificationTap?.call(response.payload);
@@ -49,15 +55,17 @@ class NotificationService {
     const linuxDetails = LinuxNotificationDetails(
       defaultActionName: '打开',
     );
+    const windowsDetails = WindowsNotificationDetails();
     const details = NotificationDetails(
       android: androidDetails,
       linux: linuxDetails,
+      windows: windowsDetails,
     );
     await _plugin.show(
-      id,
-      title,
-      body,
-      details,
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: details,
       payload: conversationId,
     );
   }
