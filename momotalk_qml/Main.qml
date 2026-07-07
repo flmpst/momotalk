@@ -905,7 +905,7 @@ Window {
                         text: "取消"
                         background: Rectangle {
                             radius: 5
-                            color: parent.pressed ? window.dividerColor : (parent.hovered ? window.surfaceVariantColor : "#f5f5f5")
+                            color: parent.pressed ? window.dividerColor : (parent.hovered ? window.surfaceVariantColor : window.surfaceVariantColor)
                         }
                         contentItem: Text {
                             text: parent.text
@@ -1088,7 +1088,7 @@ Window {
                         text: "取消"
                         background: Rectangle {
                             radius: 5
-                            color: parent.pressed ? window.dividerColor : (parent.hovered ? window.surfaceVariantColor : "#f5f5f5")
+                            color: parent.pressed ? window.dividerColor : (parent.hovered ? window.surfaceVariantColor : window.surfaceVariantColor)
                         }
                         contentItem: Text {
                             text: parent.text

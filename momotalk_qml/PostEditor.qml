@@ -98,7 +98,7 @@ Rectangle {
                     enabled: textEdit.text.length > 0 || root.selectedImages.length > 0 || root.selectedVideo !== ""
                     contentItem: Text {
                         text: parent.text
-                        color: parent.enabled ? "white" : "white50"
+                        color: parent.enabled ? "white" : Qt.rgba(1, 1, 1, 0.5)
                         font.bold: true
                     }
                     onClicked: {
