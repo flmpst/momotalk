@@ -49,7 +49,7 @@ Window {
     // --- 托盘图标 ---
     SystemTrayIcon {
         visible: true
-        icon.source: "icon.png"
+        icon.source: Qt.resolvedUrl("icon.png")
         tooltip: "MoMoTalk"
 
         onActivated: {
@@ -72,11 +72,11 @@ Window {
                 onTriggered: Qt.quit()
             }
         }
+    }
 
-        // --- 桌面通知 ---
-        Notification {
-            id: desktopNotification
-        }
+    // --- 桌面通知 ---
+    Notification {
+        id: desktopNotification
     }
 
     function _previewContent(text) {
