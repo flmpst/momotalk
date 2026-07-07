@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:http/http.dart' as http;
+import 'package:system_tray/system_tray.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
@@ -139,13 +140,19 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
 
   // 响应式判断
   bool get isMobile => MediaQuery.of(context).size.width < 600;
-
   // 通知服务
+
   final NotificationService _notificationService = NotificationService();
 
-  // 应用生命周期
-  bool _isAppActive = true;
+  // 系统托盘
 
+  final SystemTray _systemTray = SystemTray();
+  final AppWindow _appWindow = AppWindow();
+  Menu? _trayMenu;
+
+  // 应用生命周期
+
+  bool _isAppActive = true;
   // 当前页面：0=聊天，1=我的
   int currentPage = 0;
 
@@ -221,7 +228,40 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
       _notificationService.requestAndroidPermission();
     });
     _notificationService.onNotificationTap = _onNotificationTap;
+    _initSystemTray();
     _checkAutoLogin();
+  }
+
+  Future<void> _initSystemTray() async {
+    if (Platform.isAndroid) return;
+    try {
+      await _systemTray.initSystemTray(
+        iconPath: 'assets/icon.png',
+        toolTip: 'MoMoTalk',
+      );
+      _trayMenu = Menu();
+      await _trayMenu!.buildFrom([
+        MenuItemLabel(
+          label: '显示窗口',
+          onClicked: (item) => _appWindow.show(),
+        ),
+        MenuItemLabel(
+          label: '退出',
+          onClicked: (item) {
+            _systemTray.destroy();
+            _appWindow.close();
+          },
+        ),
+      ]);
+      await _systemTray.setContextMenu(_trayMenu!);
+      _systemTray.registerSystemTrayEventHandler((event) {
+        if (event == kSystemTrayEventClick) {
+          _appWindow.show();
+        }
+      });
+    } catch (e) {
+      print('⚠️ 系统托盘初始化失败: $e');
+    }
   }
 
   /// 检查本地存储的 token，尝试自动登录
@@ -2096,6 +2136,9 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
     _pendingTimers.clear();
     socket?.sink.close();
     _wsClosing = false;
+    if (!Platform.isAndroid) {
+      _systemTray.destroy();
+    }
     super.dispose();
   }
 }
