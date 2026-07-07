@@ -259,6 +259,8 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
       _systemTray.registerSystemTrayEventHandler((event) {
         if (event == kSystemTrayEventClick) {
           _appWindow.show();
+        } else if (event == kSystemTrayEventRightClick) {
+          _systemTray.popUpContextMenu();
         }
       });
     } catch (e) {
