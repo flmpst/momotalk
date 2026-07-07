@@ -16,7 +16,7 @@ class NotificationService {
     const windowsSettings = WindowsInitializationSettings(
       appName: 'MoMoTalk',
       appUserModelId: 'MoMoTalk.MoMoTalk',
-      guid: '{38b87be3-68f4-4a9d-bf38-e9cfb2b7ac97}',
+      guid: '38b87be3-68f4-4a9d-bf38-e9cfb2b7ac97',
     );
 
     await _plugin.initialize(
