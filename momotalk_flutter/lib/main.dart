@@ -341,7 +341,11 @@ class _MainWindowState extends State<MainWindow> {
         'event': 'auth',
         'data': {'token': myToken, 'device': _deviceType},
       });
-      print('🏠 [MainWindow] WebSocket 发送: $authMessage');
+      final safeAuth = jsonDecode(authMessage);
+      if (safeAuth is Map<String, dynamic> && safeAuth['data'] is Map<String, dynamic>) {
+        safeAuth['data']['token'] = '***';
+      }
+      print('🏠 [MainWindow] WebSocket 发送: ${jsonEncode(safeAuth)}');
       socket?.sink.add(authMessage);
 
       // 加载好友请求
@@ -576,6 +580,7 @@ class _MainWindowState extends State<MainWindow> {
     }
 
     // 刷新会话列表
+    if (!mounted) return;
     _loadConversations();
   }
 
@@ -1680,7 +1685,7 @@ class _MainWindowState extends State<MainWindow> {
 
                 if (response.statusCode == 200) {
                   print('🏠 [MainWindow] 加入群组成功');
-                  Navigator.pop(context);
+                  if (mounted) Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('加入群组成功')),
                   );

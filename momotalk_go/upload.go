@@ -46,6 +46,7 @@ func detectMIME(ext string, header []byte) bool {
 }
 
 func handleUpload(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		jsonError(w, 400, "INVALID_UPLOAD", "failed to parse upload form")
 		return

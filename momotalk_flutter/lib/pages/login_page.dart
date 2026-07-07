@@ -75,8 +75,8 @@ class _LoginPageState extends State<LoginPage> {
         final resp = jsonDecode(response.body);
         // 后端返回 {success: true, data: {id, name, token, friendCode}}
         final user = resp['success'] == true ? resp['data'] : resp;
-        debugPrint('🔑 [Login] 登录响应: $resp');
-        debugPrint('🔑 [Login] 解包后 user: $user');
+        debugPrint('🔑 [Login] 登录响应: ${resp is Map<String, dynamic> ? {...resp, 'data': resp['data'] is Map<String, dynamic> ? {...resp['data'], 'token': '***'} : resp['data']} : resp}');
+        debugPrint('🔑 [Login] 解包后 user: ${user is Map<String, dynamic> ? {...user, 'token': '***'} : user}');
         if (mounted) {
           setState(() {
             _isLoading = false;

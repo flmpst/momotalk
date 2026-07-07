@@ -475,11 +475,16 @@ Page {
         id: msgList
         anchors.fill: parent; anchors.margins: 15
         model: chatPage.modelData; spacing: 15; clip: true
-        onCountChanged: Qt.callLater(msgList.positionViewAtEnd)
+        property bool _preventAutoScroll: false
+        onCountChanged: {
+            if (!_preventAutoScroll && !window._isLoadingHistory) Qt.callLater(msgList.positionViewAtEnd)
+        }
         property real prevY: 0
         onContentYChanged: {
             if (contentY <= 0 && prevY > 0 && window._hasMoreHistory && !window._isLoadingHistory) {
+                _preventAutoScroll = true;
                 func.loadMoreMessages();
+                _preventAutoScroll = false;
             }
             prevY = contentY;
         }
@@ -546,20 +551,20 @@ Page {
                 RowLayout {
                     anchors.fill: parent; anchors.margins: 12
                     spacing: 4
-                    Text { id: msgText; text: model.content; Layout.fillWidth: true
+                    Text { id: msgText; text: model.mentions && model.mentions.length > 0 ? displayText : model.content; Layout.fillWidth: true
                         color: model.isMe ? "white" : window.textColor; font.pixelSize: 14; wrapMode: Text.Wrap; lineHeight: 1.2
-                        // @mentions 高亮：解析文本中的 @xxx 并着色
+                        textFormat: model.mentions && model.mentions.length > 0 ? Text.RichText : Text.PlainText
                         property string displayText: {
-                            var t = model.content || "";
+                            var t = (model.content || "").replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                             if (!model.mentions || model.mentions.length === 0) return t;
                             for (var i = 0; i < model.mentions.length; i++) {
                                 var name = model.mentions[i].name || model.mentions[i];
-                                t = t.replace(new RegExp("@" + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), "g"),
-                                    "<span style='color:" + window.primaryColor + ";font-weight:bold'>@" + name + "</span>");
+                                var escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                                t = t.replace(new RegExp("@" + escapedName, "g"),
+                                    "<span style='color:" + window.primaryColor + ";font-weight:bold'>@" + name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + "</span>");
                             }
                             return t;
                         }
-                        textFormat: (model.mentions && model.mentions.length > 0) ? Text.RichText : Text.PlainText
                     }
                     Text {
                         visible: model.edited === true

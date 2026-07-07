@@ -129,9 +129,8 @@ func (h *WSHub) sendToUser(userID string, payload []byte) {
 		return
 	}
 	h.mu.RLock()
-	sessions := h.sessions[userID]
-	h.mu.RUnlock()
-	for _, s := range sessions {
+	defer h.mu.RUnlock()
+	for _, s := range h.sessions[userID] {
 		select {
 		case s.send <- payload:
 		default:
@@ -144,15 +143,13 @@ func (h *WSHub) broadcastAll(payload []byte) {
 		return
 	}
 	h.mu.RLock()
-	var allSessions []*SessionInfo
+	defer h.mu.RUnlock()
 	for _, sl := range h.sessions {
-		allSessions = append(allSessions, sl...)
-	}
-	h.mu.RUnlock()
-	for _, s := range allSessions {
-		select {
-		case s.send <- payload:
-		default:
+		for _, s := range sl {
+			select {
+			case s.send <- payload:
+			default:
+			}
 		}
 	}
 }
@@ -199,6 +196,7 @@ func (h *WSHub) kickSession(sessionID string) bool {
 	}
 	h.mu.Unlock()
 	if target != nil {
+		dbExecLog("UPDATE users SET token_version = COALESCE(token_version,0) + 1 WHERE id=?", targetUserID)
 		payload, _ := json.Marshal(map[string]interface{}{
 			"event": "disconnect",
 			"data":  map[string]string{"reason": "kicked"},

@@ -327,10 +327,6 @@ class ChatState extends ChangeNotifier {
     clearContacts();
     clearMessages();
     
-    // 关闭WebSocket连接
-    _socket?.sink.close();
-    _socket = null;
-    
     // 清除本地存储的token
     clearTokenFromStorage();
   }

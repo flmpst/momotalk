@@ -236,7 +236,7 @@ Item {
         };
         xhr.send(JSON.stringify({
             "conversationId": String(window.currentChatId),
-            "content": rawContent,
+            "content": text,
             "messageType": "TEXT"
         }));
     }

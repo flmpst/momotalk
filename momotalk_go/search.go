@@ -151,8 +151,8 @@ func handleSearchMessagesImpl(w http.ResponseWriter, userID, q string, limit int
 	args := []interface{}{p}
 
 	if convID != "" {
-		query += " AND m.conversation_id = ?"
-		args = append(args, convID)
+		query += " AND m.conversation_id = ? AND ? IN (SELECT user_id FROM conversations WHERE id=?)"
+		args = append(args, convID, userID, convID)
 	} else {
 		query += " AND m.conversation_id IN (SELECT id FROM conversations WHERE user_id = ?)"
 		args = append(args, userID)

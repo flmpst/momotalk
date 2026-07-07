@@ -262,8 +262,17 @@ func handleSendMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleGetMessages(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
 	convID := strings.TrimPrefix(r.URL.Path, "/api/messages/")
 	convID = strings.Split(convID, "?")[0]
+
+	var member bool
+	db.QueryRow("SELECT COUNT(*) FROM conversations WHERE id=? AND user_id=?", convID, userID).Scan(&member)
+	if !member {
+		jsonError(w, 403, "FORBIDDEN", "not a participant in this conversation")
+		return
+	}
+
 	limit := 30
 	if l := r.URL.Query().Get("limit"); l != "" {
 		fmt.Sscanf(l, "%d", &limit)
@@ -392,7 +401,6 @@ func handleEditMessage(w http.ResponseWriter, r *http.Request) {
 func handleDeleteMessage(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	msgID := strings.TrimPrefix(r.URL.Path, "/api/messages/")
-	msgID = strings.TrimSuffix(msgID, "")
 	var senderID, convID string
 	err := db.QueryRow("SELECT sender_id, conversation_id FROM messages WHERE id=?", msgID).Scan(&senderID, &convID)
 	if err != nil || senderID != userID {

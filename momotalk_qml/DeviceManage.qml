@@ -7,7 +7,7 @@ Dialog {
     width: 500
     height: 400
     modal: true
-    title: "我的设备"
+    title: ""
 
     property var window: null
 

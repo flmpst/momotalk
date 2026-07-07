@@ -171,10 +171,22 @@ func handleFriendRequestAccept(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 
-	tx.Exec("INSERT OR IGNORE INTO contacts (id, owner_id, friend_id) VALUES (?, ?, ?)", genID(), userID, fromID)
-	tx.Exec("INSERT OR IGNORE INTO contacts (id, owner_id, friend_id) VALUES (?, ?, ?)", genID(), fromID, userID)
-	tx.Exec("UPDATE friend_requests SET status='accepted' WHERE id=?", req.RequestID)
-	tx.Commit()
+	if _, err := tx.Exec("INSERT OR IGNORE INTO contacts (id, owner_id, friend_id) VALUES (?, ?, ?)", genID(), userID, fromID); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to add contact")
+		return
+	}
+	if _, err := tx.Exec("INSERT OR IGNORE INTO contacts (id, owner_id, friend_id) VALUES (?, ?, ?)", genID(), fromID, userID); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to add reverse contact")
+		return
+	}
+	if _, err := tx.Exec("UPDATE friend_requests SET status='accepted' WHERE id=?", req.RequestID); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to update friend request")
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		jsonError(w, 500, "INTERNAL_ERROR", "failed to commit friend accept")
+		return
+	}
 
 	findOrCreateConversation(userID, "PRIVATE", fromID)
 	findOrCreateConversation(fromID, "PRIVATE", userID)

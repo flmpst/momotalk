@@ -114,6 +114,20 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				userID, _ := claims["userId"].(string)
+				tokenVersion, _ := claims["tokenVersion"].(float64)
+				if tokenVersion > 0 {
+					var currentVersion int
+					db.QueryRow("SELECT COALESCE(token_version,0) FROM users WHERE id=?", userID).Scan(&currentVersion)
+					if int(tokenVersion) != currentVersion {
+						select {
+						case session.send <- wsEvent("error", map[string]string{"reason": "token revoked"}):
+						default:
+						}
+						time.Sleep(100 * time.Millisecond)
+						conn.Close()
+						return
+					}
+				}
 
 				if banned, until := isBanned(userID); banned {
 					reason := "account is banned"

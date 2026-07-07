@@ -144,14 +144,6 @@ Window {
     // 消息列表模型（当前聊天的消息）
     ListModel { id: messageModel }
 
-    // --- 本地存储 ---
-    // 使用 Qt Settings 持久化用户偏好（服务器地址、token）
-    Settings {
-        id: appSettings
-        property alias serverUrl: window.serverUrl
-        property alias token: window.myToken
-    }
-
     // --- 自动登录检查 ---
     // 应用启动时检查本地 token，尝试自动登录
     Component.onCompleted: {

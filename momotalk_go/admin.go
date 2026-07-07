@@ -156,7 +156,7 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 			until = time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339)
 		}
 	}
-	_, err := db.Exec("UPDATE users SET banned=1, banned_until=? WHERE id=?", until, targetID)
+	_, err := db.Exec("UPDATE users SET banned=1, banned_until=?, token_version = COALESCE(token_version,0) + 1 WHERE id=?", until, targetID)
 	if err != nil {
 		jsonError(w, 500, "INTERNAL_ERROR", "failed to ban user")
 		return
@@ -171,17 +171,7 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if isPermanent {
-		if pRows, err := db.Query("SELECT DISTINCT id FROM conversations WHERE type='PRIVATE' AND user_id=?", targetID); err == nil {
-			for pRows.Next() {
-				var cid string
-				pRows.Scan(&cid)
-				db.Exec("DELETE FROM conversations WHERE id=?", cid)
-			}
-			if err := pRows.Err(); err != nil {
-				log.Printf("[Admin] rows iteration error: %v", err)
-			}
-			pRows.Close()
-		}
+		dbExecLog("DELETE FROM conversations WHERE type='PRIVATE' AND user_id=?", targetID)
 	}
 
 	jsonResponse(w, 200, map[string]interface{}{"userId": targetID, "banned": true, "bannedUntil": until})

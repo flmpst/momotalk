@@ -2,15 +2,11 @@ package main
 
 import (
 	"database/sql"
-	"time"
 )
 
 const (
 	maxUploadSize     = 32 << 20
 	maxJSONBodySize   = 1 << 20
-	revokeTimeLimit   = 30 * time.Minute
-	defaultPageLimit  = 30
-	maxSearchLimit    = 50
 	maxNameLen        = 32
 	maxBioLen         = 200
 	maxContentLen     = 5000

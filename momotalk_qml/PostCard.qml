@@ -53,7 +53,7 @@ Rectangle {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: root.userClicked(root.userName)
+                    onClicked: root.userClicked(root.postUserId)
                 }
             }
 
