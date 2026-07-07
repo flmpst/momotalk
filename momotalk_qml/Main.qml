@@ -32,6 +32,12 @@ Window {
     color: darkMode ? "#0a0a0a" : "#ffffff"
     title: "MoMoTalk"
 
+    // 关闭时最小化到托盘
+    onClosing: function(close) {
+        close.accepted = false
+        window.hide()
+    }
+
     // --- 无边框与窗口标志 ---
     flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint
 
@@ -40,9 +46,37 @@ Window {
 
     onActiveChanged: _windowActive = window.active
 
-    // --- 桌面通知 ---
-    Notification {
-        id: desktopNotification
+    // --- 托盘图标 ---
+    SystemTrayIcon {
+        visible: true
+        icon.source: "icon.png"
+        tooltip: "MoMoTalk"
+
+        onActivated: {
+            window.showNormal()
+            window.raise()
+            window.requestActivate()
+        }
+
+        menu: Menu {
+            MenuItem {
+                text: "显示窗口"
+                onTriggered: {
+                    window.showNormal()
+                    window.raise()
+                    window.requestActivate()
+                }
+            }
+            MenuItem {
+                text: "退出"
+                onTriggered: Qt.quit()
+            }
+        }
+
+        // --- 桌面通知 ---
+        Notification {
+            id: desktopNotification
+        }
     }
 
     function _previewContent(text) {
