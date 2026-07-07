@@ -321,6 +321,7 @@ class _MainWindowState extends State<MainWindow> {
         },
         onDone: () {
           if (_wsClosing) return;
+          socket = null;
           _wsReconnectAttempt++;
           final delay = (_wsReconnectAttempt <= 5 ? _wsReconnectAttempt : 5) * 2;
           print('🏠 [MainWindow] WebSocket closed, ${delay}秒后重连 (第$_wsReconnectAttempt次)...');
@@ -651,64 +652,68 @@ class _MainWindowState extends State<MainWindow> {
     });
     _messageRefreshNotifier.value++;
 
-    // 通过 WebSocket 发送，等待 ACK
+    // 通过 WebSocket 发送，等待 ACK，失败时降级到 HTTP
     if (socket != null) {
       _pendingAcks[clientMsgId] = msgIndex;
-      socket!.sink.add(jsonEncode({
-        'event': 'message',
-        'data': {
-          'clientMsgId': clientMsgId,
-          'conversationId': currentChatId,
-          'content': text,
-        },
-      }));
-      print('🏠 [MainWindow] 消息已通过 WS 发送, clientMsgId=$clientMsgId');
+      try {
+        socket!.sink.add(jsonEncode({
+          'event': 'message',
+          'data': {
+            'clientMsgId': clientMsgId,
+            'conversationId': currentChatId,
+            'content': text,
+          },
+        }));
+        print('🏠 [MainWindow] 消息已通过 WS 发送, clientMsgId=$clientMsgId');
 
-      // 超时检测
-      Timer? ackTimer;
-      ackTimer = Timer(const Duration(seconds: _ackTimeoutSeconds), () {
-        _pendingTimers.remove(ackTimer);
-        if (!mounted) return;
+        // 超时检测
+        Timer? ackTimer;
+        ackTimer = Timer(const Duration(seconds: _ackTimeoutSeconds), () {
+          _pendingTimers.remove(ackTimer);
+          if (!mounted) return;
           if (_pendingAcks.containsKey(clientMsgId)) {
             _pendingAcks.remove(clientMsgId);
-            if (msgIndex < messages.length) {
-              setState(() {
-                messages[msgIndex] = messages[msgIndex].copyWith(sending: false, failed: true);
-              });
-              _messageRefreshNotifier.value++;
-            }
+            _sendViaHttp(text, msgIndex);
           }
-      });
-      _pendingTimers.add(ackTimer!);
+        });
+        _pendingTimers.add(ackTimer!);
+      } catch (e) {
+        print('🏠 [MainWindow] WS 发送失败: $e，降级到 HTTP');
+        _pendingAcks.remove(clientMsgId);
+        _sendViaHttp(text, msgIndex);
+      }
     } else {
-      // WebSocket 未连接，走 HTTP 降级
-      print('🏠 [MainWindow] WS 未连接，使用 HTTP 发送');
-      bool success = false;
-      for (int attempt = 0; attempt < 3; attempt++) {
-        final response = await _apiRequest('POST', '/api/messages', body: {
-          'conversationId': currentChatId,
-          'content': text,
-          'messageType': 'TEXT',
-        });
+      _sendViaHttp(text, msgIndex);
+    }
+  }
 
-        if (response != null && response.statusCode == 200) {
-          success = true;
-          if (msgIndex < messages.length) {
-            setState(() {
-              messages[msgIndex] = messages[msgIndex].copyWith(sending: false, failed: false);
-            });
-          }
-          _chatPageKey.currentState?.scrollToBottom();
-          break;
-        } else {
-          if (attempt < 2) await Future.delayed(const Duration(seconds: 3));
+  Future<void> _sendViaHttp(String text, int msgIndex) async {
+    print('🏠 [MainWindow] HTTP 降级发送消息');
+    bool success = false;
+    for (int attempt = 0; attempt < 3; attempt++) {
+      if (!mounted) return;
+      final response = await _apiRequest('POST', '/api/messages', body: {
+        'conversationId': currentChatId,
+        'content': text,
+        'messageType': 'TEXT',
+      });
+      if (response != null && response.statusCode == 200) {
+        success = true;
+        if (msgIndex < messages.length) {
+          setState(() {
+            messages[msgIndex] = messages[msgIndex].copyWith(sending: false, failed: false);
+          });
         }
+        _chatPageKey.currentState?.scrollToBottom();
+        break;
+      } else {
+        if (attempt < 2) await Future.delayed(const Duration(seconds: 3));
       }
-      if (!success && msgIndex < messages.length) {
-        setState(() {
-          messages[msgIndex] = messages[msgIndex].copyWith(sending: false, failed: true);
-        });
-      }
+    }
+    if (!success && mounted && msgIndex < messages.length) {
+      setState(() {
+        messages[msgIndex] = messages[msgIndex].copyWith(sending: false, failed: true);
+      });
     }
   }
 
