@@ -13,16 +13,12 @@ class NotificationService {
       requestSoundPermission: false,
     );
     const linuxSettings = LinuxInitializationSettings(defaultActionName: 'Open');
-    const windowsSettings = WindowsInitializationSettings(
-      startMode: NotificationStartMode.normal,
-    );
 
     await _plugin.initialize(
       const InitializationSettings(
         android: androidSettings,
         iOS: iosSettings,
         linux: linuxSettings,
-        windows: windowsSettings,
       ),
       onDidReceiveNotificationResponse: (response) {
         onNotificationTap?.call(response.payload);
@@ -53,11 +49,9 @@ class NotificationService {
     const linuxDetails = LinuxNotificationDetails(
       defaultActionName: '打开',
     );
-    const windowsDetails = WindowsNotificationDetails();
     const details = NotificationDetails(
       android: androidDetails,
       linux: linuxDetails,
-      windows: windowsDetails,
     );
     await _plugin.show(
       id,

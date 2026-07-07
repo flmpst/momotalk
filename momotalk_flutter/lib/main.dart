@@ -1028,7 +1028,7 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
         currentPage = 0;
         currentChatType = 'PRIVATE';
       });
-      _loadMessages();
+      _loadHistory(currentChatId, currentChatType);
       _loadConversations();
       _messageRefreshNotifier.value++;
     }
