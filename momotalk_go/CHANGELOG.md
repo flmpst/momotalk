@@ -14,7 +14,7 @@
 #### 文件上传
 - `POST /api/upload` — multipart 文件上传，最大 32MB
 - 静态文件服务 `/uploads/` 路径
-- 支持图片/文件类型
+- 不限文件类型
 
 #### 消息撤回
 - `DELETE /api/messages/:id/revoke` — 30分钟内可撤回

@@ -448,7 +448,7 @@ Token 有效期 30 天。
 ### POST /api/upload
 上传文件（需认证，multipart/form-data）
 
-**请求:** `file` 字段，最大 32MB
+**请求:** `file` 字段，最大 32MB，不限文件类型
 
 **响应:** `200`
 ```json

@@ -232,6 +232,7 @@ func handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleGetUser(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
 	id := strings.TrimPrefix(r.URL.Path, "/api/users/")
 	id = strings.Split(id, "?")[0]
 	var user User
@@ -241,7 +242,14 @@ func handleGetUser(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 404, "USER_NOT_FOUND", "user not found")
 		return
 	}
-	jsonResponse(w, 200, user)
+	var isFollowing bool
+	db.QueryRow("SELECT COUNT(*) FROM follows WHERE follower_id=? AND following_id=?", userID, id).Scan(&isFollowing)
+	jsonResponse(w, 200, map[string]interface{}{
+		"id": user.ID, "name": user.Name, "avatar": user.Avatar, "bio": user.Bio,
+		"friendCode": user.FriendCode, "role": user.Role, "banned": user.Banned,
+		"bannedUntil": nullStr(user.BannedUntil), "lastSeen": nullStr(user.LastSeen),
+		"createdAt": user.CreatedAt, "isFollowing": isFollowing,
+	})
 }
 
 func handleSystemConfig(w http.ResponseWriter, r *http.Request) {

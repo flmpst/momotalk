@@ -115,16 +115,10 @@ func handleLeaveGroup(w http.ResponseWriter, r *http.Request) {
 
 func handleDestroyGroup(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
-	var req struct {
-		GroupID string `json:"groupId"`
-	}
-	if err := decodeJSON(r, &req); err != nil {
-		jsonError(w, 400, "INVALID_PARAMS", "invalid request body")
-		return
-	}
-	log.Printf("[Group] destroy: %s by %s", req.GroupID, userID)
+	groupID := strings.TrimPrefix(r.URL.Path, "/api/groups/")
+	log.Printf("[Group] destroy: %s by %s", groupID, userID)
 	var role string
-	err := db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", req.GroupID, userID).Scan(&role)
+	err := db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&role)
 	if err != nil || role != "OWNER" {
 		jsonError(w, 403, "NOT_OWNER", "only the owner can destroy the group")
 		return
@@ -135,19 +129,19 @@ func handleDestroyGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	if _, err = tx.Exec("DELETE FROM conversations WHERE id=?", req.GroupID); err != nil {
+	if _, err = tx.Exec("DELETE FROM conversations WHERE id=?", groupID); err != nil {
 		jsonError(w, 500, "INTERNAL_ERROR", "failed to delete conversations")
 		return
 	}
-	if _, err = tx.Exec("DELETE FROM messages WHERE conversation_id=?", req.GroupID); err != nil {
+	if _, err = tx.Exec("DELETE FROM messages WHERE conversation_id=?", groupID); err != nil {
 		jsonError(w, 500, "INTERNAL_ERROR", "failed to delete messages")
 		return
 	}
-	if _, err = tx.Exec("DELETE FROM group_members WHERE group_id=?", req.GroupID); err != nil {
+	if _, err = tx.Exec("DELETE FROM group_members WHERE group_id=?", groupID); err != nil {
 		jsonError(w, 500, "INTERNAL_ERROR", "failed to delete members")
 		return
 	}
-	if _, err = tx.Exec("DELETE FROM groups_table WHERE id=?", req.GroupID); err != nil {
+	if _, err = tx.Exec("DELETE FROM groups_table WHERE id=?", groupID); err != nil {
 		jsonError(w, 500, "INTERNAL_ERROR", "failed to delete group")
 		return
 	}
@@ -155,7 +149,7 @@ func handleDestroyGroup(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 500, "INTERNAL_ERROR", "failed to commit transaction")
 		return
 	}
-	hub.broadcastAll(wsEvent("group_destroyed", map[string]interface{}{"groupId": req.GroupID}))
+	hub.broadcastAll(wsEvent("group_destroyed", map[string]interface{}{"groupId": groupID}))
 	jsonResponse(w, 200, nil)
 }
 
@@ -272,6 +266,46 @@ func handleChangeMemberRole(w http.ResponseWriter, r *http.Request) {
 	jsonResponse(w, 200, map[string]interface{}{"groupId": groupID, "targetUserId": req.TargetUserID, "role": req.Role})
 }
 
+func handleUpdateGroupName(w http.ResponseWriter, r *http.Request) {
+	userID := getUserID(r)
+	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/groups/"), "/")
+	groupID := parts[0]
+	var role string
+	if err := db.QueryRow("SELECT role FROM group_members WHERE group_id=? AND user_id=?", groupID, userID).Scan(&role); err != nil || (role != "OWNER" && role != "ADMIN") {
+		jsonError(w, 403, "NOT_ADMIN", "insufficient permissions")
+		return
+	}
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := decodeJSON(r, &req); err != nil || req.Name == "" {
+		jsonError(w, 400, "INVALID_PARAMS", "name required")
+		return
+	}
+	if len(req.Name) > maxNameLen {
+		jsonError(w, 400, "INVALID_NAME", "group name too long (max 32)")
+		return
+	}
+	db.Exec("UPDATE groups_table SET name=? WHERE id=?", req.Name, groupID)
+
+	eventPayload := wsEvent("group_name_updated", map[string]interface{}{
+		"groupId": groupID, "name": req.Name,
+	})
+	rows, err := db.Query("SELECT user_id FROM group_members WHERE group_id=?", groupID)
+	if err == nil {
+		for rows.Next() {
+			var uid string
+			rows.Scan(&uid)
+			if uid != userID {
+				hub.sendToUser(uid, eventPayload)
+			}
+		}
+		rows.Close()
+	}
+
+	jsonResponse(w, 200, map[string]interface{}{"groupId": groupID, "name": req.Name})
+}
+
 func handleUpdateAnnouncement(w http.ResponseWriter, r *http.Request) {
 	userID := getUserID(r)
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/groups/"), "/")
@@ -293,5 +327,21 @@ func handleUpdateAnnouncement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	db.Exec("UPDATE groups_table SET announcement=? WHERE id=?", req.Announcement, groupID)
+
+	eventPayload := wsEvent("group_announcement_updated", map[string]interface{}{
+		"groupId": groupID, "announcement": req.Announcement,
+	})
+	rows, err := db.Query("SELECT user_id FROM group_members WHERE group_id=?", groupID)
+	if err == nil {
+		for rows.Next() {
+			var uid string
+			rows.Scan(&uid)
+			if uid != userID {
+				hub.sendToUser(uid, eventPayload)
+			}
+		}
+		rows.Close()
+	}
+
 	jsonResponse(w, 200, map[string]interface{}{"groupId": groupID, "announcement": req.Announcement})
 }

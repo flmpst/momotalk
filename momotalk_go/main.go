@@ -118,13 +118,16 @@ func main() {
 	mux.HandleFunc("/api/groups/create", authAPI(handleCreateGroup))
 	mux.HandleFunc("/api/groups/join", authAPI(handleJoinGroup))
 	mux.HandleFunc("/api/groups/leave", authAPI(handleLeaveGroup))
-	mux.HandleFunc("/api/groups/destroy", authAPI(handleDestroyGroup))
 	mux.HandleFunc("/api/groups/kick", authAPI(handleKickMember))
 	mux.HandleFunc("/api/groups/", authAPI(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/groups/")
 		parts := strings.Split(path, "/")
-		if len(parts) >= 2 && parts[1] == "members" {
+		if r.Method == "DELETE" {
+			handleDestroyGroup(w, r)
+		} else if len(parts) >= 2 && parts[1] == "members" {
 			handleGetGroupMembers(w, r)
+		} else if len(parts) >= 2 && parts[1] == "name" {
+			handleUpdateGroupName(w, r)
 		} else if len(parts) >= 2 && parts[1] == "announcement" {
 			handleUpdateAnnouncement(w, r)
 		} else if len(parts) >= 2 && parts[1] == "role" {

@@ -63,6 +63,12 @@ class ChatPageState extends State<ChatPage> {
   Timer? _typingTimer;
   bool _showScrollDown = false;
 
+  // @mention
+  List<Map<String, dynamic>> _allMembers = [];
+  List<Map<String, dynamic>> _filteredMembers = [];
+  bool _showMentionPopup = false;
+  int _mentionCursorPos = 0;
+
   bool get _isNearBottom {
     if (!_scrollController.hasClients) return true;
     final pos = _scrollController.position;
@@ -128,11 +134,46 @@ class ChatPageState extends State<ChatPage> {
     _scrollToBottom();
   }
 
+  Future<void> _loadGroupMembers() async {
+    try {
+      final response = await http.get(
+        Uri.parse('${widget.serverUrl}/api/groups/${widget.chatId}/members'),
+        headers: {'Authorization': 'Bearer ${widget.token}'},
+      );
+      if (response.statusCode == 200) {
+        final resp = jsonDecode(response.body);
+        final data = resp is Map && resp.containsKey('data') ? resp['data'] : resp;
+        _allMembers = List<Map<String, dynamic>>.from(data);
+      }
+    } catch (_) {}
+  }
+
   void _onTextChanged(String text) {
     _typingTimer?.cancel();
     if (text.isNotEmpty) {
       widget.onTyping?.call();
       _typingTimer = Timer(const Duration(seconds: 3), () {});
+    }
+
+    if (widget.chatType == 'GROUP') {
+      final cursorPos = _messageController.selection.baseOffset;
+      final beforeCursor = cursorPos >= 0 ? text.substring(0, cursorPos) : '';
+      final atIndex = beforeCursor.lastIndexOf('@');
+      if (atIndex >= 0 && (atIndex == 0 || beforeCursor[atIndex - 1] == ' ')) {
+        final query = beforeCursor.substring(atIndex + 1);
+        if (!query.contains(' ')) {
+          if (_allMembers.isEmpty) _loadGroupMembers();
+          setState(() {
+            _mentionCursorPos = atIndex;
+            _showMentionPopup = true;
+            _filteredMembers = _allMembers
+                .where((m) => (m['userName'] as String).toLowerCase().startsWith(query.toLowerCase()))
+                .toList();
+          });
+          return;
+        }
+      }
+      setState(() => _showMentionPopup = false);
     }
   }
 
@@ -886,6 +927,38 @@ class ChatPageState extends State<ChatPage> {
                     ],
                   ),
                 ),
+              Stack(
+            children: [
+              if (_showMentionPopup && _filteredMembers.isNotEmpty)
+                Container(
+                  margin: EdgeInsets.only(bottom: 60),
+                  constraints: BoxConstraints(maxHeight: 160),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface(context),
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 6)],
+                  ),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: _filteredMembers.length,
+                    itemBuilder: (ctx, i) {
+                      final m = _filteredMembers[i];
+                      final name = (m['userName'] as String?) ?? '';
+                      return ListTile(
+                        dense: true,
+                        title: Text('@$name', style: TextStyle(fontSize: 13)),
+                        onTap: () {
+                          final text = _messageController.text;
+                          final before = text.substring(0, _mentionCursorPos);
+                          final after = text.substring(_messageController.selection.baseOffset);
+                          _messageController.text = '$before@$name $after';
+                          _messageController.selection = TextSelection.collapsed(offset: before.length + name.length + 2);
+                          setState(() => _showMentionPopup = false);
+                        },
+                      );
+                    },
+                  ),
+                ),
               Container(
             height: 60,
             color: AppColors.surface(context),
@@ -993,16 +1066,16 @@ class ChatPageState extends State<ChatPage> {
               ],
             ),
           ),
-            ],
-          ),
-        ],
-      ),
-      floatingActionButton: _showScrollDown
-          ? FloatingActionButton.small(
-              onPressed: _scrollToBottom,
-              child: const Icon(Icons.arrow_downward),
-            )
-          : null,
-    );
-  }
+          ],
+        ),
+      ],
+    ),
+    floatingActionButton: _showScrollDown
+        ? FloatingActionButton.small(
+            onPressed: _scrollToBottom,
+            child: const Icon(Icons.arrow_downward),
+          )
+        : null,
+  );
+}
 }

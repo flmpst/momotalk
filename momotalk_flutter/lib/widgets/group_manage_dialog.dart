@@ -15,6 +15,7 @@ class GroupManageDialog extends StatefulWidget {
   final VoidCallback onDestroyGroup;
   final VoidCallback onRefreshMembers;
   final Function(String) onUpdateAnnouncement;
+  final Function(String) onUpdateName;
   final Function(String, String)? onRoleChange;
 
   const GroupManageDialog({
@@ -31,6 +32,7 @@ class GroupManageDialog extends StatefulWidget {
     required this.onDestroyGroup,
     required this.onRefreshMembers,
     required this.onUpdateAnnouncement,
+    required this.onUpdateName,
     this.onRoleChange,
   }) : super(key: key);
 
@@ -40,17 +42,21 @@ class GroupManageDialog extends StatefulWidget {
 
 class _GroupManageDialogState extends State<GroupManageDialog> {
   late final TextEditingController _announcementController;
+  late final TextEditingController _nameController;
   bool _isEditing = false;
+  bool _isEditingName = false;
 
   @override
   void initState() {
     super.initState();
     _announcementController = TextEditingController(text: widget.announcement);
+    _nameController = TextEditingController(text: widget.groupName);
   }
 
   @override
   void dispose() {
     _announcementController.dispose();
+    _nameController.dispose();
     super.dispose();
   }
 
@@ -66,8 +72,8 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
       ),
       child: Container(
         width: MediaQuery.of(context).size.width * 0.85 > 450 ? 450 : MediaQuery.of(context).size.width * 0.85,
-        height: 550,
-        padding: const EdgeInsets.all(20),
+        height: 580,
+        padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             Text(
@@ -81,7 +87,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
             SizedBox(height: 20),
 
             Container(
-              height: 160,
+              height: 220,
               decoration: BoxDecoration(
                 color: AppColors.surfaceVariant(context),
                 borderRadius: BorderRadius.circular(8),
@@ -120,14 +126,60 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                               ),
                             ),
                             SizedBox(height: 3),
-                            Text(
-                              widget.groupName,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.onSurface(context),
+                            if (!_isEditingName)
+                              Row(
+                                children: [
+                                  Text(
+                                    widget.groupName,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.onSurface(context),
+                                    ),
+                                  ),
+                                  if (widget.isAdmin)
+                                    GestureDetector(
+                                      onTap: () => setState(() => _isEditingName = true),
+                                      child: Padding(
+                                        padding: EdgeInsets.only(left: 5),
+                                        child: Text('✏️', style: TextStyle(fontSize: 11)),
+                                      ),
+                                    ),
+                                ],
                               ),
-                            ),
+                            if (_isEditingName)
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _nameController,
+                                      decoration: InputDecoration(
+                                        hintText: '输入群名称',
+                                        isDense: true,
+                                        contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
+                                      ),
+                                      style: TextStyle(fontSize: 14),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      widget.onUpdateName(_nameController.text.trim());
+                                      setState(() => _isEditingName = false);
+                                    },
+                                    style: TextButton.styleFrom(minimumSize: Size(40, 28), padding: EdgeInsets.symmetric(horizontal: 8)),
+                                    child: Text('保存', style: TextStyle(fontSize: 11)),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      _nameController.text = widget.groupName;
+                                      setState(() => _isEditingName = false);
+                                    },
+                                    style: TextButton.styleFrom(minimumSize: Size(40, 28), padding: EdgeInsets.symmetric(horizontal: 8)),
+                                    child: Text('取消', style: TextStyle(fontSize: 11)),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                       ),

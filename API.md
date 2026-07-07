@@ -17,27 +17,41 @@
 | HTTP | 错误码 | 说明 |
 |------|--------|------|
 | 400 | INVALID_PARAMS | 参数格式错误 |
+| 400 | INVALID_NAME | 用户名无效（空或超长） |
+| 400 | INVALID_BIO | 个性签名超长（max 200） |
+| 400 | INVALID_ANNOUNCEMENT | 群公告超长（max 1000） |
+| 400 | INVALID_UPLOAD | 上传表单解析失败 |
+| 400 | INVALID_FILE | 无法读取文件头 |
+| 400 | FILE_TYPE_NOT_ALLOWED | 文件扩展名不允许 |
+| 400 | FILE_TYPE_MISMATCH | 文件内容与扩展名不匹配 |
 | 400 | NO_CHANGES | 没有修改 |
 | 400 | REVOKE_TIMEOUT | 撤回超时（30分钟） |
 | 400 | EMPTY_CONTENT | 内容为空 |
+| 400 | CONTENT_TOO_LONG | 内容超长（消息/帖子 max 5000） |
 | 400 | NO_FILE | 未选择文件 |
-| 400 | WEAK_PASSWORD | 密码强度不足 |
+| 400 | WEAK_PASSWORD | 密码强度不足（至少8位，需含字母和数字） |
+| 400 | NEED_CURRENT_PASSWORD | 修改密码需要当前密码 |
+| 400 | SELF_ROLE | 不能修改自己的角色 |
+| 400 | SELF_BAN | 不能封禁自己 |
 | 401 | UNAUTHORIZED | 未提供认证令牌 |
 | 401 | INVALID_TOKEN | 令牌无效或已过期 |
+| 401 | TOKEN_REVOKED | 令牌已被撤销 |
 | 401 | AUTH_FAILED | 用户名或密码错误 |
 | 403 | BANNED | 账号被封禁 |
 | 403 | FORBIDDEN | 需要管理员权限 |
 | 403 | NOT_MESSAGE_OWNER | 只能操作自己的消息 |
 | 403 | NOT_POST_OWNER | 只能操作自己的帖子 |
 | 403 | NOT_OWNER | 只有群主才能执行 |
-| 403 | NOT_ADMIN | 权限不足（需管理员） |
+| 403 | NOT_ADMIN | 权限不足（需管理员/群主） |
 | 403 | NOT_GROUP_MEMBER | 不是群成员 |
 | 404 | USER_NOT_FOUND | 用户不存在 |
 | 404 | GROUP_NOT_FOUND | 群组不存在 |
+| 404 | POST_NOT_FOUND | 帖子不存在 |
 | 404 | CONVERSATION_NOT_FOUND | 会话不存在 |
 | 404 | REQUEST_NOT_FOUND | 请求不存在或已处理 |
 | 404 | INVALID_CODE | 邀请码无效 |
 | 404 | SESSION_NOT_FOUND | 会话不存在 |
+| 405 | METHOD_NOT_ALLOWED | HTTP 方法不支持 |
 | 409 | USER_EXISTS | 用户名已存在 |
 | 409 | ALREADY_FRIENDS | 已是好友 |
 | 409 | ALREADY_FOLLOWING | 已关注 |
@@ -57,6 +71,7 @@ Token 有效期 30 天。
 **未认证错误响应：**
 - **无 Token 或格式错误：** `401` `{ "success": false, "error": { "code": "UNAUTHORIZED", "message": "missing or invalid authorization header" } }`
 - **Token 过期或无效：** `401` `{ "success": false, "error": { "code": "INVALID_TOKEN", "message": "token expired or invalid" } }`
+- **Token 已被撤销（kickSession/踢设备后）：** `401` `{ "success": false, "error": { "code": "TOKEN_REVOKED", "message": "token has been revoked" } }`
 
 ---
 
@@ -130,7 +145,7 @@ Token 有效期 30 天。
   "data": { "id": "string", "name": "string", "friendCode": "string", "role": "user"|"admin" }
 }
 ```
-**说明:** 密码至少 8 位，需包含字母和数字。
+**说明:** 密码至少 8 位，需包含字母和数字。用户名最长 32 字符。
 
 ---
 
@@ -177,9 +192,21 @@ Token 有效期 30 天。
 ### PATCH /api/auth/profile
 修改个人资料（需认证）
 
-**请求体:** `{ "name"?: "string", "bio"?: "string", "avatar"?: "string", "password"?: "string" }`
+**请求体:**
+```json
+{
+  "name"?: "string",
+  "bio"?: "string",
+  "avatar"?: "string",
+  "password"?: "string",
+  "currentPassword"?: "string"
+}
+```
+**说明:** 修改密码时必须同时提供 `currentPassword` 进行验证。用户名最长 32 字符，个性签名最长 200 字符。
 
 **响应:** `200` (返回完整用户信息)
+
+**错误:** `400 NO_CHANGES`, `400 NEED_CURRENT_PASSWORD`, `403 WRONG_PASSWORD`, `400 WEAK_PASSWORD`
 
 ---
 
@@ -364,6 +391,8 @@ Token 有效期 30 天。
 
 **响应:** `200` `{ "msgId": "string" }`
 
+**错误:** `400 CONTENT_TOO_LONG`
+
 ---
 
 ### GET /api/messages/:conversationId
@@ -419,6 +448,12 @@ Token 有效期 30 天。
 
 **请求:** `file` 字段，最大 32MB
 
+**允许的文件类型：**
+- 图片：`.jpg` `.jpeg` `.png` `.gif` `.webp`
+- 视频：`.mp4` `.mov` `.avi` `.mkv`
+- 音频：`.mp3` `.wav` `.ogg`
+- 文档：`.pdf` `.doc` `.docx` `.txt` `.zip`
+
 **响应:** `200`
 ```json
 {
@@ -430,6 +465,8 @@ Token 有效期 30 天。
 }
 ```
 
+**错误:** `400 FILE_TYPE_NOT_ALLOWED`, `400 FILE_TYPE_MISMATCH`, `400 INVALID_FILE`
+
 ---
 
 ## 群组管理模块
@@ -440,6 +477,8 @@ Token 有效期 30 天。
 **请求体:** `{ "name": "string", "avatar"?: "string", "memberIds": ["string"] }`
 
 **响应:** `200` `{ "id": "string", "name": "string", "groupCode": "GROUP-XXXXXX", "avatar": "string" }`
+
+**说明:** 群名最长 32 字符。创建者自动成为 OWNER。
 
 ---
 
@@ -467,6 +506,8 @@ Token 有效期 30 天。
 **请求体:** `{ "groupId": "string" }`
 
 **响应:** `200`
+
+**说明:** 会删除该群的所有会话、消息、成员记录。广播 `group_destroyed` WS 事件。
 
 ---
 
@@ -518,6 +559,19 @@ Token 有效期 30 天。
 
 **响应:** `200` `{ "groupId": "string", "announcement": "string" }`
 
+**说明:** 公告最长 1000 字符。
+
+---
+
+### PATCH /api/groups/:groupId/role
+修改群成员角色（需认证，仅群主）
+
+**请求体:** `{ "targetUserId": "string", "role": "ADMIN"|"MEMBER" }`
+
+**响应:** `200` `{ "groupId": "string", "targetUserId": "string", "role": "string" }`
+
+**错误:** `400 SELF_ROLE`, `404 USER_NOT_FOUND`
+
 ---
 
 ## Timeline 模块
@@ -536,7 +590,9 @@ Token 有效期 30 天。
 }
 ```
 
-**响应:** `200` (完整帖子上)
+**响应:** `200` (完整帖子对象)
+
+**说明:** content、images、video 至少提供一项。content 最长 5000 字符。
 
 ---
 
@@ -544,6 +600,8 @@ Token 有效期 30 天。
 获取时间线（需认证）
 
 **查询参数:** `channel`, `sort` (latest/hot), `limit` (默认20), `lastId`
+
+**说明:** channel 可选值：`PUBLIC`（公共）、`FRIENDS`（好友）、`FOLLOWING`（关注的人）、`USER:xxx`（某用户）、`GROUP:xxx`（某群组），不传则返回公共+好友+关注+自己的帖子。
 
 **响应:** `200` (帖子数组)
 
@@ -577,6 +635,8 @@ Token 有效期 30 天。
 
 **响应:** `200` (完整评论)
 
+**说明:** 评论最长 2000 字符。
+
 ---
 
 ## 搜索模块
@@ -584,7 +644,7 @@ Token 有效期 30 天。
 ### GET /api/search
 统一搜索入口（需认证）
 
-**查询参数:** `type` (USER|GROUP|POST|MESSAGE), `q` (必填), `limit` (最大50), `conversationId`
+**查询参数:** `type` (USER|GROUP|POST|MESSAGE), `q` (必填), `limit` (最大50, 默认20), `conversationId`（仅 MESSAGE 类型时使用）
 
 **响应:** `200` (按类型返回对应结构)
 
@@ -631,7 +691,7 @@ Token 有效期 30 天。
 **请求体:** `{ "duration"?: "1h"|"24h"|"7d"|"30d" }` (不传则永久)
 
 **响应:** `200` `{ "userId": "string", "banned": true, "bannedUntil": "datetime|null" }`
-**说明:** 封禁时会踢掉该用户所有 WS 连接。
+**说明:** 封禁时会踢掉该用户所有 WS 连接。永久封禁会删除该用户的私聊会话。
 
 ---
 
@@ -650,7 +710,7 @@ Token 有效期 30 天。
 {
   "success": true,
   "data": [
-    { "id": "string", "userId": "string", "device": "flutter"|"qml"|"web"|"unknown",
+    { "id": "string", "userId": "string", "device": "pc"|"phone"|"pad"|"unknown",
       "connected": "datetime", "remoteAddr": "string" }
   ]
 }
@@ -712,10 +772,15 @@ ws://host:3000/ws
 ```json
 {
   "event": "auth",
-  "data": { "token": "string", "device": "flutter"|"qml"|"web"|"unknown" }
+  "data": { "token": "string", "device": "pc"|"phone"|"pad"|"unknown" }
 }
 ```
-`device` 字段用于多设备管理：同类型新连接会自动踢掉旧连接。
+`device` 字段用于多设备管理：同类型新连接会自动踢掉旧连接。每个用户最多 10 个 WS 会话。
+
+### 限制
+- 单条消息最大 64KB
+- 写入速率 30 条/秒
+- 每用户最多 10 个会话
 
 ### 客户端可发送事件
 
@@ -744,8 +809,8 @@ ws://host:3000/ws
 | `new_like` | 点赞 | postId, userId, userName |
 | `new_comment` | 评论 | postId, comment: { id, userId, userName, avatar, content, createdAt } |
 | `group_destroyed` | 群组解散 | groupId |
-| `disconnect` | 强制断开 | reason: "session_replaced" |
-| `error` | 错误 | reason: "banned" |
+| `disconnect` | 强制断开 | reason: "session_replaced" \| "kicked" |
+| `error` | 错误 | reason: "banned" \| "token revoked" \| "too many sessions" |
 
 ### 离线消息
 用户上线时自动同步离线期间收到的消息，同步成功后自动删除。

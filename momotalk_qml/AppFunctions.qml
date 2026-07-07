@@ -851,11 +851,10 @@ Item {
         xhr.send(JSON.stringify({ "groupId": groupId }));
     }
 
-    // 解散群组 (新 API: /api/groups/destroy)
+    // 解散群组
     function destroyGroup(groupId, callback) {
         var xhr = new XMLHttpRequest();
-        xhr.open("POST", window.serverUrl + "/api/groups/destroy");
-        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.open("DELETE", window.serverUrl + "/api/groups/" + groupId);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {

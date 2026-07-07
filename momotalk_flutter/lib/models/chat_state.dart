@@ -249,6 +249,12 @@ class ChatState extends ChangeNotifier {
   Future<void> checkAutoLogin() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('token');
+    final savedUrl = prefs.getString('serverUrl');
+
+    if (savedUrl != null && savedUrl.isNotEmpty) {
+      _serverUrl = savedUrl;
+      _socketUrl = savedUrl.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://') + '/ws';
+    }
 
     if (token != null && token.isNotEmpty) {
       await validateToken(token);
@@ -297,7 +303,8 @@ class ChatState extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('token', token);
-      print('✅ Token已保存到本地存储');
+      await prefs.setString('serverUrl', _serverUrl);
+      print('✅ Token和服务器地址已保存到本地存储');
     } catch (e) {
       print('❌ 保存token失败: $e');
     }
@@ -308,7 +315,8 @@ class ChatState extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('token');
-      print('✅ Token已从本地存储清除');
+      await prefs.remove('serverUrl');
+      print('✅ Token和服务器地址已从本地存储清除');
     } catch (e) {
       print('❌ 清除token失败: $e');
     }

@@ -32,20 +32,23 @@ class NotificationService {
     );
   }
 
-  Future<void> requestAndroidPermission() async {
+  Future<bool?> requestAndroidPermission() async {
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     if (android != null) {
-      await android.requestNotificationsPermission();
+      return await android.requestNotificationsPermission();
     }
+    return null;
   }
 
   Future<void> showMessageNotification({
     required String title,
     required String body,
     String? conversationId,
+    String chatType = 'PRIVATE',
   }) async {
     final id = conversationId?.hashCode ?? DateTime.now().millisecondsSinceEpoch;
+    final payload = conversationId != null ? '$chatType:$conversationId' : null;
     const androidDetails = AndroidNotificationDetails(
       'messages', '消息',
       channelDescription: '新消息通知',
@@ -66,7 +69,7 @@ class NotificationService {
       title: title,
       body: body,
       notificationDetails: details,
-      payload: conversationId,
+      payload: payload,
     );
   }
 }

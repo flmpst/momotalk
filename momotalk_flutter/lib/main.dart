@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'models/chat_state.dart';
 import 'models/ui_message.dart';
 import 'pages/server_select_page.dart';
@@ -95,12 +96,13 @@ class MainWindow extends StatefulWidget {
 /// 主窗口状态类
 /// 管理全局状态变量和业务逻辑
 class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
-  String get _deviceType {
-    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) return 'pc';
-    if (Platform.isAndroid) return MediaQuery.of(context).size.shortestSide >= 600 ? 'pad' : 'phone';
-    if (Platform.isIOS) return MediaQuery.of(context).size.shortestSide >= 600 ? 'pad' : 'phone';
-    return 'unknown';
-  }
+String get _deviceType {
+  if (kIsWeb) return 'pc';
+  if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) return 'pc';
+  if (Platform.isAndroid) return MediaQuery.of(context).size.shortestSide >= 600 ? 'pad' : 'phone';
+  if (Platform.isIOS) return MediaQuery.of(context).size.shortestSide >= 600 ? 'pad' : 'phone';
+  return 'unknown';
+}
 
   // 全局状态变量
   String serverUrl = "http://127.0.0.1:3000";
@@ -226,16 +228,19 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _notificationService.init().then((_) {
-      _notificationService.requestAndroidPermission();
+    _notificationService.init().then((_) async {
+      final granted = await _notificationService.requestAndroidPermission();
+      if (granted == false) {
+        print('⚠️ 用户拒绝了通知权限，Android 13+ 需要手动开启');
+      }
     });
     _notificationService.onNotificationTap = _onNotificationTap;
-    _initSystemTray();
+    if (!kIsWeb) _initSystemTray();
     _checkAutoLogin();
   }
 
   Future<void> _initSystemTray() async {
-    if (Platform.isAndroid) return;
+    if (kIsWeb || Platform.isAndroid) return;
     try {
       await _systemTray.initSystemTray(
         iconPath: 'assets/icon.ico',
@@ -272,6 +277,12 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
   Future<void> _checkAutoLogin() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('token');
+    final savedUrl = prefs.getString('serverUrl');
+
+    if (savedUrl != null && savedUrl.isNotEmpty) {
+      serverUrl = savedUrl;
+      socketUrl = savedUrl.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://') + '/ws';
+    }
 
     if (token != null && token.isNotEmpty) {
       _validateToken(token);
@@ -345,7 +356,8 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('token', token);
-      print('✅ Token已保存到本地存储');
+      await prefs.setString('serverUrl', serverUrl);
+      print('✅ Token和服务器地址已保存到本地存储');
     } catch (e) {
       print('❌ 保存token失败: $e');
     }
@@ -426,6 +438,20 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
         _handleNewMessage(data);
       } else if (eventType == 'group_destroyed') {
         _handleGroupDestroyed(data);
+      } else if (eventType == 'group_name_updated') {
+        final groupId = data['groupId'] as String?;
+        final name = data['name'] as String?;
+        if (groupId != null && name != null) {
+          setState(() {
+            if (currentChatId == groupId) currentChatName = name;
+          });
+          _loadConversations();
+        }
+      } else if (eventType == 'group_announcement_updated') {
+        final groupId = data['groupId'] as String?;
+        if (groupId != null && groupId == currentChatId) {
+          _getGroupInfo();
+        }
       } else if (eventType == 'new_comment') {
         print('💬 [WS] 收到新评论: postId=${data['postId']}');
         _timelineRefreshNotifier.value++;
@@ -655,14 +681,17 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
   }
 
   void _handleGroupDestroyed(Map<String, dynamic> data) {
-    if (data['groupId'] == currentChatId) {
-      setState(() {
+    final gid = data['groupId'];
+    if (gid == null) return;
+    setState(() {
+      contacts.removeWhere((c) => c['convId'] == gid || c['targetId'] == gid);
+      if (gid == currentChatId) {
         currentChatId = '';
         currentChatName = '';
         currentChatType = 'PRIVATE';
         messages.clear();
-      });
-    }
+      }
+    });
   }
 
   void _sendNotification(Map<String, dynamic> data, String chatType, String content, String? conversationId) {
@@ -681,6 +710,7 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
       title: title,
       body: body,
       conversationId: conversationId,
+      chatType: chatType,
     );
   }
 
@@ -695,9 +725,36 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
     }
   }
 
+  List<Map<String, dynamic>> _parseMentions(String text) {
+    final regex = RegExp(r'@(\S+)');
+    final matches = regex.allMatches(text);
+    if (matches.isEmpty) return [];
+    final result = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    for (final m in matches) {
+      final name = m.group(1)!;
+      if (seen.add(name)) result.add({'name': name});
+    }
+    return result;
+  }
+
+  String _buildContent(String text, List<Map<String, dynamic>> mentions) {
+    if (mentions.isEmpty) return text;
+    try {
+      final parsed = jsonDecode(text);
+      if (parsed is Map) {
+        parsed['mentions'] = mentions;
+        return jsonEncode(parsed);
+      }
+    } catch (_) {}
+    return jsonEncode({'body': text, 'mentions': mentions});
+  }
+
   Future<void> _sendMessage(String text) async {
     if (text.trim().isEmpty) return;
 
+    // 解析 @mentions
+    final mentions = _parseMentions(text);
 
     // 解析 JSON 内容，提取 body/files/mimes/names
     String body = text;
@@ -718,6 +775,9 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
     _clientMsgSeq++;
     final clientMsgId = '${DateTime.now().millisecondsSinceEpoch}_$_clientMsgSeq';
 
+    // 构建发送内容（含 mentions）
+    final content = _buildContent(text, mentions);
+
     // 创建 UiMessage 对象（发送中状态）
     final uiMessage = UiMessage.create(
       body: body,
@@ -731,6 +791,7 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
       files: files,
       mimes: mimes,
       names: names,
+      mentions: mentions,
     );
 
     // 乐观更新：立即显示发送的消息
@@ -749,7 +810,7 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
           'data': {
             'clientMsgId': clientMsgId,
             'conversationId': currentChatId,
-            'content': text,
+            'content': content,
           },
         }));
         print('🏠 [MainWindow] 消息已通过 WS 发送, clientMsgId=$clientMsgId');
@@ -761,17 +822,17 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
           if (!mounted) return;
           if (_pendingAcks.containsKey(clientMsgId)) {
             _pendingAcks.remove(clientMsgId);
-            _sendViaHttp(text, msgIndex);
+            _sendViaHttp(content, msgIndex);
           }
         });
         _pendingTimers.add(ackTimer!);
       } catch (e) {
         print('🏠 [MainWindow] WS 发送失败: $e，降级到 HTTP');
         _pendingAcks.remove(clientMsgId);
-        _sendViaHttp(text, msgIndex);
+        _sendViaHttp(content, msgIndex);
       }
     } else {
-      _sendViaHttp(text, msgIndex);
+      _sendViaHttp(content, msgIndex);
     }
   }
 
@@ -892,7 +953,8 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('token');
-      print('✅ Token已从本地存储清除');
+      await prefs.remove('serverUrl');
+      print('✅ Token和服务器地址已从本地存储清除');
     } catch (e) {
       print('❌ 清除token失败: $e');
     }
@@ -1065,13 +1127,17 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
     _isAppActive = state == AppLifecycleState.resumed;
   }
 
-  void _onNotificationTap(String? conversationId) {
-    if (conversationId == null || conversationId.isEmpty) return;
+  void _onNotificationTap(String? payload) {
+    if (payload == null || payload.isEmpty) return;
+    final parts = payload.split(':');
+    final chatType = parts.length >= 2 ? parts[0] : 'PRIVATE';
+    final conversationId = parts.length >= 2 ? parts.sublist(1).join(':') : payload;
+    if (conversationId.isEmpty) return;
     if (mounted) {
       setState(() {
         currentChatId = conversationId;
         currentPage = 0;
-        currentChatType = 'PRIVATE';
+        currentChatType = chatType;
       });
       _loadHistory(currentChatId, currentChatType);
       _loadConversations();
@@ -1896,7 +1962,7 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
             groupName: currentChatName,
             groupCode: groupInfo['groupCode'] ?? '',
             announcement: groupInfo['announcement'] ?? '',
-            isAdmin: groupInfo['isAdmin'] ?? false,
+            isAdmin: groupInfo['role'] == 'ADMIN' || groupInfo['role'] == 'OWNER',
             currentUserId: myUserId,
             members: members,
             onLeaveGroup: () async {
@@ -1956,6 +2022,10 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
                 _showGroupManageDialog();
               });
             },
+            onUpdateName: (name) async {
+              await _updateGroupName(name);
+              _loadConversations();
+            },
             onUpdateAnnouncement: (announcement) async {
               await _updateAnnouncement(announcement);
               _getGroupInfo().then((updatedInfo) {
@@ -1965,7 +2035,7 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
             },
             onRoleChange: (targetUserId, newRole) async {
               try {
-                await http.put(
+                final resp = await http.put(
                   Uri.parse('$serverUrl/api/groups/$currentChatId/role'),
                   headers: {
                     'Content-Type': 'application/json',
@@ -1973,6 +2043,14 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
                   },
                   body: jsonEncode({'targetUserId': targetUserId, 'role': newRole}),
                 );
+                if (resp.statusCode != 200) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('修改角色失败: ${resp.body}')),
+                    );
+                  }
+                  return;
+                }
                 _getGroupMembers().then((updatedMembers) {
                   Navigator.pop(context);
                   _showGroupManageDialog();
@@ -1995,7 +2073,8 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
       );
 
       if (response.statusCode == 200) {
-        return jsonDecode(response.body);
+        final raw = jsonDecode(response.body);
+        return raw is Map && raw['success'] == true ? raw['data'] : raw;
       }
     } catch (e) {
       print('获取群组信息失败: $e');
@@ -2011,14 +2090,15 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
       );
 
       if (response.statusCode == 200) {
-        final members = jsonDecode(response.body);
+        final raw = jsonDecode(response.body);
+        final members = raw is Map && raw['success'] == true ? raw['data'] as List : raw;
         return members.map<Map<String, dynamic>>((member) {
           return {
             'userId': member['userId'],
             'userName': member['userName'],
             'avatar': member['avatar'] ?? '',
             'bio': member['bio'] ?? '',
-            'isAdmin': member['role'] == 'ADMIN',
+            'isAdmin': member['role'] == 'ADMIN' || member['role'] == 'OWNER',
           };
         }).toList();
       }
@@ -2026,6 +2106,24 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
       print('获取群成员失败: $e');
     }
     return [];
+  }
+
+  Future<void> _updateGroupName(String name) async {
+    try {
+      final response = await http.patch(
+        Uri.parse('$serverUrl/api/groups/$currentChatId/name'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $myToken',
+        },
+        body: jsonEncode({'name': name}),
+      );
+      if (response.statusCode == 200) {
+        setState(() { currentChatName = name; });
+      }
+    } catch (e) {
+      print('更新群名称失败: $e');
+    }
   }
 
   Future<void> _updateAnnouncement(String announcement) async {
@@ -2088,13 +2186,9 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
 
   Future<void> _destroyGroup() async {
     try {
-      await http.post(
-        Uri.parse('$serverUrl/api/groups/destroy'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $myToken',
-        },
-        body: jsonEncode({'groupId': currentChatId}),
+      await http.delete(
+        Uri.parse('$serverUrl/api/groups/$currentChatId'),
+        headers: {'Authorization': 'Bearer $myToken'},
       );
       setState(() {
         currentChatId = '';
@@ -2141,7 +2235,7 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
     _pendingTimers.clear();
     socket?.sink.close();
     _wsClosing = false;
-    if (!Platform.isAndroid) {
+    if (!kIsWeb && !Platform.isAndroid) {
       _systemTray.destroy();
     }
     super.dispose();

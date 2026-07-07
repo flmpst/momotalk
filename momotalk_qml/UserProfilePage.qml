@@ -24,6 +24,7 @@ Rectangle {
                 try {
                     var raw = JSON.parse(xhr.responseText)
                     userInfo = (raw && raw.hasOwnProperty("success")) ? raw.data : raw
+                    isFollowing = userInfo.isFollowing === true
                 } catch(e) {
                     console.log("❌ 解析用户信息失败:", e)
                 }
@@ -59,7 +60,7 @@ Rectangle {
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.setRequestHeader("Content-Type", "application/json")
         xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE) {
+            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
                 isFollowing = !isFollowing
             }
         }

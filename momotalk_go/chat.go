@@ -54,6 +54,35 @@ func handleGetConversations(w http.ResponseWriter, r *http.Request) {
 	if err := rows.Err(); err != nil {
 		log.Printf("[Chat] rows iteration error: %v", err)
 	}
+	// 检查 group_members 中是否有缺失的群组会话行（兼容旧数据）
+	if gRows, err := db.Query(`SELECT group_id FROM group_members WHERE user_id=?`, userID); err == nil {
+		for gRows.Next() {
+			var gid string
+			gRows.Scan(&gid)
+			found := false
+			for _, r := range result {
+				if r["type"] == "GROUP" && r["id"] == gid {
+					found = true
+					break
+				}
+			}
+			if !found {
+				findOrCreateConversation(userID, "GROUP", gid)
+				now := time.Now().UTC().Format(time.RFC3339)
+				db.Exec("UPDATE conversations SET last_msg_content='', last_msg_time=?, updated_at=? WHERE id=? AND user_id=?", now, now, gid, userID)
+				result = append(result, map[string]interface{}{
+					"id": gid, "type": "GROUP",
+					"peer": buildConversationPeer(userID, "GROUP", gid),
+					"lastMessage": nil, "unreadCount": 0, "updatedAt": now,
+					"muted": false, "pinned": false, "archived": false,
+				})
+			}
+		}
+		if err := gRows.Err(); err != nil {
+			log.Printf("[Chat] group members iteration error: %v", err)
+		}
+		gRows.Close()
+	}
 	if result == nil {
 		result = []map[string]interface{}{}
 	}

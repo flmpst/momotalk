@@ -9,11 +9,12 @@ import (
 
 func initDB() {
 	var err error
-	db, err = sql.Open("sqlite", "./momotalk.db?_journal_mode=WAL&_foreign_keys=on")
+	db, err = sql.Open("sqlite", "./momotalk.db?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)")
 	if err != nil {
 		log.Fatal(err)
 	}
-	db.Exec("PRAGMA foreign_keys = ON")
+	db.SetMaxOpenConns(2)
+	db.SetMaxIdleConns(2)
 
 	schema := `
 	CREATE TABLE IF NOT EXISTS users (
@@ -85,7 +86,6 @@ func initDB() {
 		edited_at DATETIME,
 		deleted_at DATETIME,
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-		FOREIGN KEY (conversation_id) REFERENCES conversations(id),
 		FOREIGN KEY (sender_id) REFERENCES users(id)
 	);
 
@@ -196,6 +196,33 @@ func initDB() {
 			if _, err := db.Exec(m.sql); err != nil {
 				log.Printf("[DB] migration note: %v", err)
 			}
+		}
+	}
+
+	// 迁移：移除 messages 表无效外键（conversations.id 不是 UNIQUE）
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS messages_new (
+		id TEXT PRIMARY KEY,
+		conversation_id TEXT NOT NULL,
+		sender_id TEXT NOT NULL,
+		content TEXT NOT NULL,
+		message_type TEXT DEFAULT 'TEXT',
+		meta TEXT DEFAULT '{}',
+		reply_to_id TEXT,
+		edited_at DATETIME,
+		deleted_at DATETIME,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (sender_id) REFERENCES users(id)
+	)`); err == nil {
+		// 检查旧表是否有无效外键，有则替换
+		var fkCount int
+		db.QueryRow("SELECT COUNT(*) FROM pragma_foreign_key_list('messages') WHERE \"table\"='conversations'").Scan(&fkCount)
+		if fkCount > 0 {
+			db.Exec("INSERT OR IGNORE INTO messages_new SELECT * FROM messages")
+			db.Exec("DROP TABLE messages")
+			db.Exec("ALTER TABLE messages_new RENAME TO messages")
+			log.Println("[DB] migrated messages table (removed invalid FK)")
+		} else {
+			db.Exec("DROP TABLE messages_new")
 		}
 	}
 
