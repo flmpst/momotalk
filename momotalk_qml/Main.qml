@@ -46,10 +46,20 @@ Window {
         }
     }
 
-    // 切换主题
+    // 切换主题：System → Light → Dark → System
+    property int _themeMode: 0 // 0=System, 1=Light, 2=Dark
     function toggleTheme() {
-        forceLightMode = !forceLightMode
-        darkMode = !forceLightMode && Qt.styleHints.colorScheme === Qt.Dark
+        _themeMode = (_themeMode + 1) % 3
+        if (_themeMode === 0) {
+            forceLightMode = false
+            darkMode = Qt.styleHints.colorScheme === Qt.Dark
+        } else if (_themeMode === 1) {
+            forceLightMode = true
+            darkMode = false
+        } else {
+            forceLightMode = true
+            darkMode = true
+        }
     }
 
     // --- 主题色 ---
@@ -110,7 +120,7 @@ Window {
 
     // --- 全局状态变量 ---
     property string serverUrl: "http://127.0.0.1:3000"
-    property string socketUrl: "ws://127.0.0.1:3000"
+    property string socketUrl: "ws://127.0.0.1:3000/ws"
     property string myUserId: "" // UUID 是字符串类型
     property string myUserName: ""
     property string myFriendCode: ""
@@ -192,7 +202,7 @@ Window {
         window.myRole = user["role"] || "user";
 
         // 2. 协议转换：把 http://127.0.0.1:3000 变成 ws://127.0.0.1:3000
-        let targetWsUrl = url.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+        let targetWsUrl = url.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:") + "/ws";
         window.socketUrl = targetWsUrl;
 
         console.log("📡 目标 WebSocket 地址:", window.socketUrl);
@@ -257,7 +267,6 @@ Window {
         socketApi: socket
     }
 
-    // --- 网络通讯组件 ---
     WebSocket {
         id: socket
         url: window.socketUrl
@@ -287,18 +296,6 @@ Window {
             }
         }
 
-        Timer {
-            id: reconnectTimer
-            repeat: false
-            onTriggered: {
-                if (window.myToken && window.myToken !== "") {
-                    console.log("🔄 [Socket] 正在重连...");
-                    socket.url = window.socketUrl;
-                    if (!socket.active) socket.active = true;
-                }
-            }
-        }
-
         onTextMessageReceived: (msg) => {
             try {
                 var raw = JSON.parse(msg);
@@ -322,13 +319,29 @@ Window {
                     isCurrentChat = (payload.conversationId === currentChatId);
 
                     if (isCurrentChat) {
+                        var msgContent = payload.content || "";
+                        var msgReply = null;
+                        var msgMentions = null;
+                        try {
+                            var parsed = JSON.parse(msgContent);
+                            if (parsed && typeof parsed === "object") {
+                                if (parsed.body !== undefined) msgContent = parsed.body;
+                                if (parsed.reply) msgReply = parsed.reply;
+                                if (parsed.mentions) msgMentions = parsed.mentions;
+                            }
+                        } catch(e) {}
                         messageModel.append({
                             "msgId": payload.msgId || payload.id || "",
-                            "content": payload.content,
+                            "content": msgContent,
+                            "rawContent": payload.content || "",
                             "isMe": payload.senderId === myUserId,
                             "sending": false,
                             "failed": false,
-                            "time": payload.createdAt || ""
+                            "time": payload.createdAt || "",
+                            "edited": false,
+                            "read": false,
+                            "reply": msgReply,
+                            "mentions": msgMentions
                         });
                     }
                     func.loadContacts(); // 刷新侧边栏预览
@@ -440,6 +453,18 @@ Window {
         }
     }
 
+    Timer {
+        id: reconnectTimer
+        repeat: false
+        onTriggered: {
+            if (window.myToken && window.myToken !== "") {
+                console.log("🔄 [Socket] 正在重连...");
+                socket.url = window.socketUrl;
+                if (!socket.active) socket.active = true;
+            }
+        }
+    }
+
     // ACK 超时检测
     Timer {
         id: ackTimer
@@ -526,7 +551,6 @@ Window {
                         myAvatar: ""
                         myBio: window.myBio || ""
                         myRole: window.myRole
-                        hasPendingRequests: friendRequestBadge.visible
                         onPageChanged: (page) => {
                             if (page === 0) {
                                 rightContentStack.currentIndex = 0;
@@ -720,21 +744,6 @@ Window {
 
                     // 然后刷新成员列表
                     groupManageDialog.refreshMembers();
-                }
-            }
-        }
-
-                // --- 重点在这里：拦截物理返回键 ---
-                focus: true
-                Keys.onReleased: (event) => {
-                    if (event.key === Qt.Key_Back || event.key === Qt.Key_Escape) {
-                        if (mobileStack.depth > 1) {
-                            mobileStack.pop();
-                            event.accepted = true; // ✅ 告诉系统：我已经处理了，别关我程序！
-                        } else {
-                            event.accepted = false; // 已经在主页了，交给系统处理（退出）
-                        }
-                    }
                 }
             }
         }

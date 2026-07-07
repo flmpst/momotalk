@@ -90,7 +90,7 @@ func (rw *responseWriter) WriteHeader(code int) {
 func checkWebSocketOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
-		return false
+		return true
 	}
 	return corsOrigin == "" || origin == corsOrigin
 }

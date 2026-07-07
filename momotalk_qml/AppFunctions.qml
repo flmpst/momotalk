@@ -121,6 +121,8 @@ Item {
     // ACK 跟踪: clientMsgId -> msgIndex
     property var pendingAcks: ({})
     property int ackTimeoutMs: 5000
+    property var _replyTo: null
+    property var _replyPreview: ""
 
     function generateClientMsgId() {
         _msgCounter = (_msgCounter + 1) % 1000000;
@@ -143,14 +145,44 @@ Item {
 
         var msgIndex = messageModel.count;
 
+        // 构建消息内容（支持 reply 和 mentions）
+        var messageBody = text;
+        var rawContent = text;
+        try {
+            var msgObj = { "body": text };
+            if (_replyTo) {
+                msgObj.reply = _replyTo;
+                rawContent = JSON.stringify(msgObj);
+            }
+            // 检测 @mentions
+            var mentionRegex = /@(\S+)/g;
+            var mentionMatch;
+            var mentionsList = [];
+            while ((mentionMatch = mentionRegex.exec(text)) !== null) {
+                mentionsList.push({ "name": mentionMatch[1] });
+            }
+            if (mentionsList.length > 0) {
+                msgObj.mentions = mentionsList;
+                rawContent = JSON.stringify(msgObj);
+            }
+        } catch(e) {}
+
         // 乐观更新
         messageModel.append({
-            "content": text,
+            "content": messageBody,
+            "rawContent": rawContent,
             "isMe": true,
             "sending": true,
             "failed": false,
-            "time": new Date().toISOString()
+            "time": new Date().toISOString(),
+            "edited": false,
+            "read": false,
+            "reply": _replyTo,
+            "mentions": null
         });
+
+        _replyTo = null;
+        _replyPreview = "";
 
         var clientMsgId = generateClientMsgId();
 
@@ -162,7 +194,7 @@ Item {
                 "data": {
                     "clientMsgId": clientMsgId,
                     "conversationId": String(window.currentChatId),
-                    "content": text
+                    "content": rawContent
                 }
             }));
             console.log("📤 [发送消息] WS 发送, clientMsgId:", clientMsgId);
@@ -173,7 +205,7 @@ Item {
         } else {
             // WS 未连接，HTTP 降级
             console.log("📤 [发送消息] WS 未连接，使用 HTTP");
-            httpSend(text, msgIndex, 0);
+            httpSend(rawContent, msgIndex, 0);
         }
     }
 
@@ -204,7 +236,7 @@ Item {
         };
         xhr.send(JSON.stringify({
             "conversationId": String(window.currentChatId),
-            "content": text,
+            "content": rawContent,
             "messageType": "TEXT"
         }));
     }
@@ -213,6 +245,16 @@ Item {
         if (index < 0 || index >= messageModel.count) return;
         messageModel.remove(index);
         sendMessage(content);
+    }
+
+    function setReplyTo(msgId, senderName, content) {
+        _replyTo = { "messageId": msgId, "preview": content.substring(0, 80) };
+        _replyPreview = senderName + ": " + content.substring(0, 80);
+    }
+
+    function cancelReply() {
+        _replyTo = null;
+        _replyPreview = "";
     }
 
     // 登录 (新 API: /api/auth/login)
@@ -472,13 +514,30 @@ Item {
         messageModel.clear();
         var localMessages = loadHistoryFromLocal(targetId, chatType || "PRIVATE");
         localMessages.forEach(function(msg) {
+            var content = msg.content || "";
+            var replyData = null;
+            var mentionsData = null;
+            // 尝试从 JSON content 中提取 reply 和 mentions
+            try {
+                var parsed = JSON.parse(content);
+                if (parsed && typeof parsed === "object") {
+                    if (parsed.body !== undefined) content = parsed.body;
+                    if (parsed.reply) replyData = parsed.reply;
+                    if (parsed.mentions) mentionsData = parsed.mentions;
+                }
+            } catch(e) {}
             messageModel.append({
                 "msgId": msg.msgId || "",
-                "content": msg.content,
+                "content": content,
+                "rawContent": msg.content || "",
                 "isMe": String(msg.senderId) === String(myUserId),
                 "sending": false,
                 "failed": false,
-                "time": msg.createdAt || ""
+                "time": msg.createdAt || "",
+                "edited": false,
+                "read": false,
+                "reply": replyData,
+                "mentions": mentionsData
             });
         });
         console.log("📂 [本地历史] 加载完成, 条数:", messageModel.count);
@@ -514,13 +573,29 @@ Item {
                         messageModel.clear();
                         localMessages = loadHistoryFromLocal(targetId, chatType || "PRIVATE");
                         localMessages.forEach(function(msg) {
+                            var content = msg.content || "";
+                            var replyData = null;
+                            var mentionsData = null;
+                            try {
+                                var parsed = JSON.parse(content);
+                                if (parsed && typeof parsed === "object") {
+                                    if (parsed.body !== undefined) content = parsed.body;
+                                    if (parsed.reply) replyData = parsed.reply;
+                                    if (parsed.mentions) mentionsData = parsed.mentions;
+                                }
+                            } catch(e) {}
                             messageModel.append({
                                 "msgId": msg.msgId || "",
-                                "content": msg.content,
+                                "content": content,
+                                "rawContent": msg.content || "",
                                 "isMe": String(msg.senderId) === String(myUserId),
                                 "sending": false,
                                 "failed": false,
-                                "time": msg.createdAt || ""
+                                "time": msg.createdAt || "",
+                                "edited": false,
+                                "read": false,
+                                "reply": replyData,
+                                "mentions": mentionsData
                             });
                         });
                         console.log("📥 [最终历史] 加载完成, 总条数:", messageModel.count);

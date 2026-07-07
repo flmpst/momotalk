@@ -46,6 +46,8 @@ qt_add_qml_module(appMoMoTalk
         EmptyState.qml
         TimelinePage.qml
         UserProfilePage.qml
+        AdminPanel.qml
+        DeviceManage.qml
 )
 
 # 链接库

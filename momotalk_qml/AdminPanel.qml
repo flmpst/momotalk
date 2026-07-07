@@ -190,13 +190,13 @@ Dialog {
                                 }
                                 Rectangle {
                                     visible: modelData.role === "admin"
-                                    width: adminT.text + 10; height: 16; radius: 8
+                                    width: adminT.contentWidth + 10; height: 16; radius: 8
                                     color: "#FF8F00"
                                     Text { id: adminT; text: "管理"; color: "white"; font.pixelSize: 10; anchors.centerIn: parent; font.bold: true }
                                 }
                                 Rectangle {
                                     visible: modelData.banned === true
-                                    width: banT.text + 10; height: 16; radius: 8
+                                    width: banT.contentWidth + 10; height: 16; radius: 8
                                     color: "#D32F2F"
                                     Text { id: banT; text: "封禁"; color: "white"; font.pixelSize: 10; anchors.centerIn: parent; font.bold: true }
                                 }
@@ -212,40 +212,36 @@ Dialog {
                         Item { Layout.fillWidth: true }
 
                         // Ban / Unban
-                        if (modelData.id !== window.myUserId) {
-                            if (modelData.banned !== true) {
-                                Button {
-                                    text: "封禁"
-                                    background: Rectangle { color: "#D32F2F"; radius: 4 }
-                                    contentItem: Text { text: "封禁"; color: "white"; font.pixelSize: 12 }
-                                    onClicked: {
-                                        banDurationPopup.userId = modelData.id;
-                                        banDurationPopup.open();
-                                    }
-                                }
-                            } else {
-                                Button {
-                                    text: "解封"
-                                    background: Rectangle { color: "#388E3C"; radius: 4 }
-                                    contentItem: Text { text: "解封"; color: "white"; font.pixelSize: 12 }
-                                    onClicked: root.unbanUser(modelData.id)
-                                }
+                        Button {
+                            visible: modelData.id !== window.myUserId && modelData.banned !== true
+                            text: "封禁"
+                            background: Rectangle { color: "#D32F2F"; radius: 4 }
+                            contentItem: Text { text: "封禁"; color: "white"; font.pixelSize: 12 }
+                            onClicked: {
+                                banDurationPopup.userId = modelData.id;
+                                banDurationPopup.open();
                             }
+                        }
+                        Button {
+                            visible: modelData.id !== window.myUserId && modelData.banned === true
+                            text: "解封"
+                            background: Rectangle { color: "#388E3C"; radius: 4 }
+                            contentItem: Text { text: "解封"; color: "white"; font.pixelSize: 12 }
+                            onClicked: root.unbanUser(modelData.id)
                         }
 
                         // Role change
-                        if (modelData.id !== window.myUserId) {
-                            Button {
+                        Button {
+                            visible: modelData.id !== window.myUserId
+                            text: modelData.role === "admin" ? "取消管理" : "设为管理"
+                            background: Rectangle { color: window.surfaceVariantColor; radius: 4 }
+                            contentItem: Text {
                                 text: modelData.role === "admin" ? "取消管理" : "设为管理"
-                                background: Rectangle { color: window.surfaceVariantColor; radius: 4 }
-                                contentItem: Text {
-                                    text: modelData.role === "admin" ? "取消管理" : "设为管理"
-                                    color: window.textColor; font.pixelSize: 12
-                                }
-                                onClicked: {
-                                    var newRole = modelData.role === "admin" ? "user" : "admin";
-                                    root.changeRole(modelData.id, newRole);
-                                }
+                                color: window.textColor; font.pixelSize: 12
+                            }
+                            onClicked: {
+                                var newRole = modelData.role === "admin" ? "user" : "admin";
+                                root.changeRole(modelData.id, newRole);
                             }
                         }
                     }

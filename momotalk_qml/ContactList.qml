@@ -98,7 +98,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
 
                 contentItem: Text {
-                    text: window.darkMode ? "☀" : "☾"
+                    text: window._themeMode === 0 ? "🔄" : (window.darkMode ? "☀" : "☾")
                     color: window.surfaceColor
                     font.pixelSize: 16
                     horizontalAlignment: Text.AlignHCenter
@@ -304,6 +304,19 @@ Item {
                             font.pixelSize: 14
                             visible: model.type === "GROUP"
                             Layout.alignment: Qt.AlignRight
+                        }
+                        // 未读计数
+                        Rectangle {
+                            visible: (model.unreadCount || 0) > 0
+                            width: Math.max(unreadText.implicitWidth + 12, 20); height: 20; radius: 10
+                            color: window.errorColor
+                            Layout.alignment: Qt.AlignRight
+                            Text {
+                                id: unreadText
+                                anchors.centerIn: parent
+                                text: (model.unreadCount || 0) > 99 ? "99+" : String(model.unreadCount || 0)
+                                color: "white"; font.pixelSize: 11; font.bold: true
+                            }
                         }
                     }
                     MouseArea {

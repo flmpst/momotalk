@@ -22,6 +22,7 @@ Page {
         id: msgContextMenu
         property string content: ""
         property string msgId: ""
+        property string senderName: ""
         property bool isMe: false
         MenuItem {
             text: "复制"
@@ -29,6 +30,13 @@ Page {
                 if (msgContextMenu.content) {
                     msgContextMenu.parent.copyText(msgContextMenu.content);
                 }
+            }
+        }
+        MenuItem {
+            text: "回复"
+            onTriggered: {
+                func.setReplyTo(msgContextMenu.msgId, msgContextMenu.senderName, msgContextMenu.content);
+                inputField.forceActiveFocus();
             }
         }
         MenuItem {
@@ -460,20 +468,60 @@ Page {
             }
 
             // 纯文本气泡
-            Rectangle {
+            Column {
                 visible: model.type !== "system" && (function() {
                     try { var p = JSON.parse(model.content.replace(/[\r\n]+/g, "")); return !(p && p.files); } catch(e) {}
                     return true;
                 })()
-                color: model.isMe ? window.bubbleMeColor : window.surfaceColor; radius: 12
-                border.width: model.isMe ? 0 : 1; border.color: window.dividerColor
-                implicitWidth: Math.min(msgText.implicitWidth + 24 + (model.edited ? 50 : 0), msgList.width * 0.7)
-                implicitHeight: msgText.implicitHeight + 20 + (model.isMe && (model.sending || model.failed) ? 18 : 0)
+                spacing: 2
+                Layout.maximumWidth: msgList.width * 0.7
+
+                // 回复预览
+                Rectangle {
+                    visible: model.reply !== undefined && model.reply !== null
+                    width: parent.width; height: replyCol.implicitHeight + 12; radius: 8
+                    color: model.isMe ? Qt.rgba(1,1,1,0.15) : window.surfaceVariantColor
+                    border.color: window.dividerColor; border.width: 1
+                    ColumnLayout {
+                        id: replyCol; anchors.fill: parent; anchors.margins: 6; spacing: 1
+                        Text {
+                            text: model.reply && model.reply.senderName ? model.reply.senderName : ""
+                            color: window.primaryColor; font.pixelSize: 11; font.bold: true
+                            visible: text !== ""
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: model.reply && model.reply.preview ? model.reply.preview : ""
+                            color: window.textSecondaryColor; font.pixelSize: 11
+                            elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.Wrap
+                            visible: text !== ""
+                        }
+                    }
+                }
+
+                Rectangle {
+                    color: model.isMe ? window.bubbleMeColor : window.surfaceColor; radius: 12
+                    border.width: model.isMe ? 0 : 1; border.color: window.dividerColor
+                    width: Math.min(Math.max(msgText.implicitWidth + 24 + (model.edited ? 50 : 0), replyCol.width || 0), msgList.width * 0.7)
+                    implicitHeight: msgText.implicitHeight + 20 + (model.isMe && (model.sending || model.failed) ? 18 : 0)
                 RowLayout {
                     anchors.fill: parent; anchors.margins: 12
                     spacing: 4
                     Text { id: msgText; text: model.content; Layout.fillWidth: true
-                        color: model.isMe ? "white" : window.textColor; font.pixelSize: 14; wrapMode: Text.Wrap; lineHeight: 1.2 }
+                        color: model.isMe ? "white" : window.textColor; font.pixelSize: 14; wrapMode: Text.Wrap; lineHeight: 1.2
+                        // @mentions 高亮：解析文本中的 @xxx 并着色
+                        property string displayText: {
+                            var t = model.content || "";
+                            if (!model.mentions || model.mentions.length === 0) return t;
+                            for (var i = 0; i < model.mentions.length; i++) {
+                                var name = model.mentions[i].name || model.mentions[i];
+                                t = t.replace(new RegExp("@" + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), "g"),
+                                    "<span style='color:" + window.primaryColor + ";font-weight:bold'>@" + name + "</span>");
+                            }
+                            return t;
+                        }
+                        textFormat: (model.mentions && model.mentions.length > 0) ? Text.RichText : Text.PlainText
+                    }
                     Text {
                         visible: model.edited === true
                         text: "(已编辑)"
@@ -522,6 +570,7 @@ Page {
                         if (mouse.button === Qt.RightButton || mouse.source === Qt.MouseEventNotSynthesized) {
                             msgContextMenu.content = model.content;
                             msgContextMenu.msgId = model.msgId;
+                            msgContextMenu.senderName = chatPage.chatName;
                             msgContextMenu.isMe = model.isMe;
                             msgContextMenu.popup();
                         }
@@ -530,10 +579,12 @@ Page {
                         if (mouse.button === Qt.RightButton) {
                             msgContextMenu.content = model.content;
                             msgContextMenu.msgId = model.msgId;
+                            msgContextMenu.senderName = chatPage.chatName;
                             msgContextMenu.isMe = model.isMe;
                             msgContextMenu.popup();
                         }
                     }
+                }
                 }
             }
 
@@ -553,6 +604,31 @@ Page {
                 border.width: model.isMe ? 0 : 1; border.color: window.dividerColor
                 width: Math.min(msgList.width * 0.6, 300)
                 height: fileBubbleCol.implicitHeight + 20
+
+                // 回复预览（文件气泡上方）
+                Rectangle {
+                    visible: model.reply !== undefined && model.reply !== null
+                    anchors.bottom: parent.top; anchors.bottomMargin: 4
+                    anchors.left: parent.left; anchors.right: parent.right
+                    height: fileReplyCol.implicitHeight + 12; radius: 8
+                    color: model.isMe ? Qt.rgba(1,1,1,0.15) : window.surfaceVariantColor
+                    border.color: window.dividerColor; border.width: 1
+                    ColumnLayout {
+                        id: fileReplyCol; anchors.fill: parent; anchors.margins: 6; spacing: 1
+                        Text {
+                            text: model.reply && model.reply.senderName ? model.reply.senderName : ""
+                            color: window.primaryColor; font.pixelSize: 11; font.bold: true
+                            visible: text !== ""
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: model.reply && model.reply.preview ? model.reply.preview : ""
+                            color: window.textSecondaryColor; font.pixelSize: 11
+                            elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.Wrap
+                            visible: text !== ""
+                        }
+                    }
+                }
 
                 // 解析函数
                 function getFileUrl() {
@@ -748,6 +824,40 @@ Page {
             }
 
             Item { Layout.fillWidth: true }
+        }
+    }
+
+    // 滚动到底部 FAB
+    property bool _showScrollDown: false
+
+    Rectangle {
+        visible: _showScrollDown
+        width: 40; height: 40; radius: 20
+        color: window.primaryColor
+        anchors.bottom: parent.bottom; anchors.bottomMargin: 80
+        anchors.horizontalCenter: parent.horizontalCenter
+        z: 10
+        Text {
+            text: "↓"
+            anchors.centerIn: parent
+            color: "white"; font.pixelSize: 20; font.bold: true
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                msgList.positionViewAtEnd();
+                _showScrollDown = false;
+            }
+        }
+    }
+
+    Connections {
+        target: msgList
+        function onContentYChanged() {
+            if (!msgList || msgList.count === 0) return;
+            var atBottom = msgList.contentY + msgList.height >= msgList.contentHeight - 50;
+            _showScrollDown = !atBottom;
         }
     }
 
