@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:http/http.dart' as http;
 import 'package:system_tray/system_tray.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -149,6 +150,7 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
   final SystemTray _systemTray = SystemTray();
   final AppWindow _appWindow = AppWindow();
   Menu? _trayMenu;
+  static const _trayChannel = MethodChannel('momotalk/tray');
 
   // 应用生命周期
 
@@ -247,9 +249,9 @@ class _MainWindowState extends State<MainWindow> with WidgetsBindingObserver {
         ),
         MenuItemLabel(
           label: '退出',
-          onClicked: (item) {
-            _systemTray.destroy();
-            _appWindow.close();
+          onClicked: (item) async {
+            await _systemTray.destroy();
+            await _trayChannel.invokeMethod('quit');
           },
         ),
       ]);
