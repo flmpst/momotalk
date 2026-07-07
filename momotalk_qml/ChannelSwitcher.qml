@@ -11,6 +11,22 @@ Rectangle {
     property var channels: []
     signal channelChanged(string channel)
 
+    function _rebuildChannels() {
+        channelModel.clear()
+        channelModel.append({id_: "public", name: "全部", avatar: ""})
+        for (var i = 0; i < root.channels.length; i++) {
+            var ch = root.channels[i]
+            channelModel.append({
+                id_: ch.userId || ch.id_,
+                name: ch.userName || ch.name,
+                avatar: ch.avatar || ""
+            })
+        }
+    }
+
+    onChannelsChanged: _rebuildChannels()
+    Component.onCompleted: _rebuildChannels()
+
     ListView {
         id: channelList
         anchors.fill: parent
@@ -22,19 +38,6 @@ Rectangle {
         model: ListModel {
             id: channelModel
             ListElement { id_: "public"; name: "全部"; avatar: "" }
-        }
-
-        onChannelsChanged: {
-            channelModel.clear()
-            channelModel.append({id_: "public", name: "全部", avatar: ""})
-            for (var i = 0; i < root.channels.length; i++) {
-                var ch = root.channels[i]
-                channelModel.append({
-                    id_: ch.userId || ch.id_,
-                    name: ch.userName || ch.name,
-                    avatar: ch.avatar || ""
-                })
-            }
         }
 
         delegate: Item {

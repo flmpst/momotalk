@@ -161,6 +161,7 @@ Rectangle {
         ChannelSwitcher {
             Layout.fillWidth: true
             currentChannel: timelineRoot.currentChannel
+            channels: timelineRoot.following
             onChannelChanged: function(ch) {
                 currentChannel = ch
                 expandedPostId = ""

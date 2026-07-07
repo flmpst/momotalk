@@ -265,6 +265,7 @@ Window {
 
         // 5. 加载 UI 和数据
         if (func) func.loadContacts();
+        timelinePage.loadFollowing();
         authLoader.source = ""; // 卸载登录/服务器选择层
     }
 
