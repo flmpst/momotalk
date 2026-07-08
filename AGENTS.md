@@ -21,7 +21,6 @@ rm -Force momotalk.db*; & "C:\Program Files\Go\bin\go.exe" build -o momotalk_ser
 - `mux.HandleFunc("/api/system/capabilities", handleSystemCapabilities)` — no auth
 - `mux.HandleFunc("/api/conversations", authAPI + handleGetConversations)`
 - `mux.HandleFunc("/api/conversations/", authAPI + handleGetConversation / handleUpdateConversation)`
-- `mux.HandleFunc("/api/conversations/read", authAPI + handleMarkRead)`
 - `mux.HandleFunc("/api/messages", authAPI + handleSendMessage)`
 - `mux.HandleFunc("/api/messages/", authAPI + handleGetMessages / handleEditMessage / handleRevokeMessage / handleDeleteMessage)`
 - `mux.HandleFunc("/api/users/", authAPI + handleGetUser / handleGetUserPosts)`

@@ -483,30 +483,6 @@ Item {
         xhr.send();
     }
 
-    // 发送私聊消息 (新 API: /api/chat/send)
-    function sendPrivateMessage(targetId, content, callback) {
-        var xhr = new XMLHttpRequest();
-        xhr.open("POST", window.serverUrl + "/api/chat/send");
-        xhr.setRequestHeader("Content-Type", "application/json");
-        xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE) {
-                console.log("📤 [发送消息] 目标:", targetId, "状态:", xhr.status);
-                if (xhr.status === 200) {
-                    loadContacts(); // 刷新列表
-                    if(callback) callback(unwrapResponse(xhr.responseText));
-                } else {
-                    if(callback) callback({ error: "发送失败" });
-                }
-            }
-        };
-        xhr.send(JSON.stringify({
-            "type": "PRIVATE",
-            "targetId": targetId,
-            "content": content
-        }));
-    }
-
     // 加载聊天历史 (先本地加载，再从服务器同步)
     function loadHistory() {
         var targetId = window.currentChatId;
