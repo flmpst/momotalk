@@ -151,6 +151,15 @@ func initDB() {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 	);
 
+	CREATE TABLE IF NOT EXISTS file_hashes (
+		sha256 TEXT PRIMARY KEY,
+		url TEXT NOT NULL,
+		name TEXT NOT NULL,
+		mime TEXT DEFAULT '',
+		size INTEGER DEFAULT 0,
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+	);
+
 	CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at);
 	CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at);
 	CREATE INDEX IF NOT EXISTS idx_posts_user ON posts(user_id, created_at DESC);
