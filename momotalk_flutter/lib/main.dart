@@ -639,6 +639,13 @@ String get _deviceType {
         }
       }
 
+      // Extract sender name from sender object if available
+      String senderName = data['senderName'] as String? ?? '';
+      if (senderName.isEmpty) {
+        final sender = data['sender'] as Map?;
+        if (sender != null) senderName = sender['name'] as String? ?? '';
+      }
+
       final msgData = {
         'msgId': msgId ?? '',
         'senderId': senderId,
@@ -647,7 +654,7 @@ String get _deviceType {
         'content': content,
         'createdAt': createdAt,
         'isMe': senderId == myUserId,
-        'senderName': '',
+        'senderName': senderName,
         'type': contentData['type'] ?? 'message',
         'reply': contentData['reply'] ?? {},
         'mentions': contentData['mentions'] ?? [],
