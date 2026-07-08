@@ -100,6 +100,12 @@ public:
         QString filePath = QUrl(savePath).toLocalFile();
         if (filePath.isEmpty()) filePath = savePath;
 
+        // Skip download if file already exists
+        if (QFileInfo::exists(filePath) && QFileInfo(filePath).size() > 0) {
+            emit downloadSuccess(filePath);
+            return;
+        }
+
         QNetworkRequest request{QUrl{url}};
         QNetworkReply *reply = m_manager->get(request);
 

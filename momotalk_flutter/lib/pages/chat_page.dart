@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../models/ui_message.dart';
+import '../services/file_cache.dart';
 import '../widgets/message_search_delegate.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -312,11 +313,12 @@ class ChatPageState extends State<ChatPage> {
             iconTheme: const IconThemeData(color: Colors.white),
           ),
           body: Center(
-            child: InteractiveViewer(
-              child: Image.network(
-                url,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Icon(Icons.broken_image,
+              child: InteractiveViewer(
+                child: _CachedImage(
+                  url: url,
+                  serverUrl: widget.serverUrl,
+                  fit: BoxFit.contain,
+                  errorWidget: const Icon(Icons.broken_image,
                     color: Colors.white, size: 64),
               ),
             ),
@@ -735,22 +737,13 @@ class ChatPageState extends State<ChatPage> {
                                             child: ClipRRect(
                                               borderRadius:
                                                   BorderRadius.circular(8),
-                                              child: Image.network(
-                                                displayUrl,
+                                              child: _CachedImage(
+                                                url: displayUrl,
+                                                serverUrl: widget.serverUrl,
                                                 width: 200,
                                                 height: 200,
                                                 fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) =>
-                                                    Container(
-                                                  width: 200,
-                                                  height: 200,
-                                                  color:
-                                                      AppColors.surfaceVariant(
-                                                          context),
-                                                  child: const Icon(
-                                                      Icons.broken_image,
-                                                      size: 40),
-                                                ),
+                                                errorWidget: const Icon(Icons.broken_image, size: 40),
                                               ),
                                             ),
                                           ),
@@ -1242,5 +1235,85 @@ class ChatPageState extends State<ChatPage> {
             )
           : null,
     );
+  }
+}
+
+class _CachedImage extends StatefulWidget {
+  final String url;
+  final String? serverUrl;
+  final double? width;
+  final double? height;
+  final BoxFit? fit;
+  final Widget errorWidget;
+
+  const _CachedImage({
+    required this.url,
+    this.serverUrl,
+    this.width,
+    this.height,
+    this.fit,
+    this.errorWidget = const Icon(Icons.broken_image, size: 40),
+  });
+
+  @override
+  State<_CachedImage> createState() => _CachedImageState();
+}
+
+class _CachedImageState extends State<_CachedImage> {
+  File? _cachedFile;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final cache = await FileCache.getInstance();
+    final fullUrl = widget.url.startsWith('http')
+        ? widget.url
+        : '${widget.serverUrl ?? ''}${widget.url}';
+    if (cache.isCached(fullUrl)) {
+      if (mounted) setState(() {
+        _cachedFile = cache.getCached(fullUrl);
+        _loading = false;
+      });
+    } else {
+      try {
+        final path = await cache.download(fullUrl);
+        if (mounted) setState(() {
+          _cachedFile = File(path);
+          _loading = false;
+        });
+      } catch (_) {
+        if (mounted) setState(() => _loading = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return Container(
+        width: widget.width ?? 200,
+        height: widget.height ?? 200,
+        color: Colors.grey[200],
+        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+    if (_cachedFile != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.file(
+          _cachedFile!,
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit ?? BoxFit.cover,
+          errorBuilder: (_, __, ___) => widget.errorWidget,
+        ),
+      );
+    }
+    return widget.errorWidget;
   }
 }
