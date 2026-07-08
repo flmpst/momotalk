@@ -31,7 +31,10 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 
 	hash := sha256.Sum256(data)
 	sha256hash := hex.EncodeToString(hash[:])
-	ext := filepath.Ext(handler.Filename)
+
+	// Sanitize: strip directory components, keep safe base name only
+	safeName := filepath.Base(handler.Filename)
+	ext := filepath.Ext(safeName)
 	filename := sha256hash + ext
 	url := "/uploads/" + filename
 
@@ -39,9 +42,9 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	var existingURL string
 	err = db.QueryRow("SELECT url FROM file_hashes WHERE sha256 = ?", sha256hash).Scan(&existingURL)
 	if err == nil {
-		log.Printf("[Upload] dedup: name=%s sha256=%s url=%s", handler.Filename, sha256hash, existingURL)
+		log.Printf("[Upload] dedup: name=%s sha256=%s url=%s", safeName, sha256hash, existingURL)
 		jsonResponse(w, 200, UploadResult{
-			URL: existingURL, Name: handler.Filename,
+			URL: existingURL, Name: safeName,
 			MIME: handler.Header.Get("Content-Type"),
 			Size: int64(len(data)), SHA256: sha256hash,
 		})
@@ -60,16 +63,16 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	log.Printf("[Upload] file: name=%s size=%d mime=%s sha256=%s", handler.Filename, len(data), handler.Header.Get("Content-Type"), sha256hash)
+	log.Printf("[Upload] file: name=%s size=%d mime=%s sha256=%s", safeName, len(data), handler.Header.Get("Content-Type"), sha256hash)
 
 	_, err = db.Exec("INSERT INTO file_hashes (sha256, url, name, mime, size) VALUES (?, ?, ?, ?, ?)",
-		sha256hash, url, handler.Filename, handler.Header.Get("Content-Type"), int64(len(data)))
+		sha256hash, url, safeName, handler.Header.Get("Content-Type"), int64(len(data)))
 	if err != nil {
 		log.Printf("[Upload] failed to record file hash: %v", err)
 	}
 
 	jsonResponse(w, 200, UploadResult{
-		URL: url, Name: handler.Filename,
+		URL: url, Name: safeName,
 		MIME: handler.Header.Get("Content-Type"),
 		Size: int64(len(data)), SHA256: sha256hash,
 	})
