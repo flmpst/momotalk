@@ -8,7 +8,56 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
+	"unicode"
 )
+
+func sanitizeFilename(name string) string {
+	// 1. Strip directory components
+	s := filepath.Base(name)
+
+	// 2. Strip leading/trailing whitespace and dots
+	s = strings.TrimFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || r == '.'
+	})
+
+	// 3. Remove control characters (0x00-0x1F)
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 {
+			return -1
+		}
+		return r
+	}, s)
+
+	// 4. Limit length to 255 bytes
+	if len(s) > 255 {
+		s = s[:255]
+		// Re-trim in case truncation created trailing dot/space
+		s = strings.TrimRightFunc(s, func(r rune) bool {
+			return unicode.IsSpace(r) || r == '.'
+		})
+	}
+
+	// 5. Handle Windows reserved names (CON, NUL, AUX, COM1-9, LPT1-9, PRN)
+	reserved := map[string]bool{
+		"con": true, "nul": true, "aux": true, "prn": true,
+		"com1": true, "com2": true, "com3": true, "com4": true,
+		"com5": true, "com6": true, "com7": true, "com8": true, "com9": true,
+		"lpt1": true, "lpt2": true, "lpt3": true, "lpt4": true,
+		"lpt5": true, "lpt6": true, "lpt7": true, "lpt8": true, "lpt9": true,
+	}
+	base := strings.ToLower(strings.TrimSuffix(s, filepath.Ext(s)))
+	if reserved[base] {
+		s = "_" + s
+	}
+
+	// 6. Default fallback
+	if s == "" {
+		s = "unnamed_file"
+	}
+
+	return s
+}
 
 func handleUpload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
@@ -32,8 +81,8 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	hash := sha256.Sum256(data)
 	sha256hash := hex.EncodeToString(hash[:])
 
-	// Sanitize: strip directory components, keep safe base name only
-	safeName := filepath.Base(handler.Filename)
+	// Sanitize filename against path traversal, control chars, etc.
+	safeName := sanitizeFilename(handler.Filename)
 	ext := filepath.Ext(safeName)
 	filename := sha256hash + ext
 	url := "/uploads/" + filename
