@@ -900,7 +900,10 @@ class ChatPageState extends State<ChatPage> {
                                                 size: 20),
                                             const SizedBox(width: 6),
                                             Flexible(
-                                                child: Text(url.split('/').last,
+                                                child: Text(
+                                                    entry.key < message.names.length
+                                                        ? message.names[entry.key]
+                                                        : url.split('/').last,
                                                     overflow:
                                                         TextOverflow.ellipsis)),
                                           ],
