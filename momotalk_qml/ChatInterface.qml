@@ -512,11 +512,23 @@ Page {
             width: msgList.width
             layoutDirection: model.isMe ? Qt.RightToLeft : Qt.LeftToRight
             spacing: 10
-            Rectangle {
-                width: 40; height: 40; radius: 20
-                color: model.isMe ? window.bubbleMeColor : window.textSecondaryColor
+            Column {
                 visible: !model.isMe; Layout.alignment: Qt.AlignTop
-                Text { text: chatPage.chatName[0] || "?"; anchors.centerIn: parent; color: window.surfaceColor; font.bold: true }
+                spacing: 2
+                Rectangle {
+                    width: 40; height: 40; radius: 20
+                    color: window.textSecondaryColor
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    Text { text: (model.senderName || chatPage.chatName)[0] || "?"; anchors.centerIn: parent; color: window.surfaceColor; font.bold: true }
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: model.senderName || ""
+                    color: window.subtitleColor; font.pixelSize: 9
+                    visible: chatPage.chatType === "GROUP" && text !== ""
+                    elide: Text.ElideRight; maximumLineCount: 1
+                    width: 40
+                }
             }
 
             // 系统消息

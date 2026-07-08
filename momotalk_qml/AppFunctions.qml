@@ -555,7 +555,8 @@ Item {
                 "edited": false,
                 "read": false,
                 "reply": replyData,
-                "mentions": mentionsData
+                "mentions": mentionsData,
+                "senderName": msg.senderName || ""
             });
         });
         console.log("📂 [本地历史] 加载完成, 条数:", messageModel.count);
@@ -617,7 +618,8 @@ Item {
                                     "edited": false,
                                     "read": false,
                                     "reply": replyData,
-                                    "mentions": mentionsData
+                                    "mentions": mentionsData,
+                                    "senderName": msg.senderName || ""
                                 });
                             });
                         } else {
@@ -647,7 +649,8 @@ Item {
                                     "edited": false,
                                     "read": false,
                                     "reply": replyData,
-                                    "mentions": mentionsData
+                                    "mentions": mentionsData,
+                                    "senderName": msg.senderName || ""
                                 });
                             });
                         }

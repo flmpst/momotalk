@@ -384,9 +384,10 @@ class ChatPageState extends State<ChatPage> {
     }
 
     final uploadedUrls = <String>[];
+    final uploadedMimes = <String>[];
+    final uploadedNames = <String>[];
 
-    // Upload images
-    for (final path in _pendingImages) {
+    Future<void> _doUpload(String path) async {
       try {
         var request = http.MultipartRequest(
             'POST', Uri.parse('${widget.serverUrl}/api/upload'));
@@ -395,53 +396,29 @@ class ChatPageState extends State<ChatPage> {
         final response = await request.send();
         if (response.statusCode == 200) {
           final data = jsonDecode(await response.stream.bytesToString());
-          if (data['url'] != null) uploadedUrls.add(data['url']);
+          if (data['url'] != null) {
+            uploadedUrls.add(data['url']);
+            uploadedMimes.add(data['mime'] ?? '');
+            uploadedNames.add(data['name'] ?? path.split('/').last);
+          }
         }
       } catch (e) {
-        debugPrint('[Chat] image upload error: $e');
+        debugPrint('[Chat] upload error: $e');
       }
     }
 
-    // Upload video
-    if (_pendingVideo.isNotEmpty) {
-      try {
-        var request = http.MultipartRequest(
-            'POST', Uri.parse('${widget.serverUrl}/api/upload'));
-        request.headers['Authorization'] = 'Bearer ${widget.token}';
-        request.files
-            .add(await http.MultipartFile.fromPath('file', _pendingVideo));
-        final response = await request.send();
-        if (response.statusCode == 200) {
-          final data = jsonDecode(await response.stream.bytesToString());
-          if (data['url'] != null) uploadedUrls.add(data['url']);
-        }
-      } catch (e) {
-        debugPrint('[Chat] video upload error: $e');
-      }
-    }
-
-    // Upload files
-    for (final path in _pendingFiles) {
-      try {
-        var request = http.MultipartRequest(
-            'POST', Uri.parse('${widget.serverUrl}/api/upload'));
-        request.headers['Authorization'] = 'Bearer ${widget.token}';
-        request.files.add(await http.MultipartFile.fromPath('file', path));
-        final response = await request.send();
-        if (response.statusCode == 200) {
-          final data = jsonDecode(await response.stream.bytesToString());
-          if (data['url'] != null) uploadedUrls.add(data['url']);
-        }
-      } catch (e) {
-        debugPrint('[Chat] file upload error: $e');
-      }
-    }
+    for (final path in _pendingImages) await _doUpload(path);
+    if (_pendingVideo.isNotEmpty) await _doUpload(_pendingVideo);
+    for (final path in _pendingFiles) await _doUpload(path);
 
     // Build message content
     String content = text;
     if (uploadedUrls.isNotEmpty) {
       final msg = {
         'body': text,
+        'files': uploadedUrls,
+        'mimes': uploadedMimes,
+        'names': uploadedNames,
         'images': uploadedUrls
             .where((u) => !u.contains('.mp4') && !u.contains('.mov'))
             .toList(),
@@ -449,7 +426,7 @@ class ChatPageState extends State<ChatPage> {
                 .where((u) => u.contains('.mp4') || u.contains('.mov'))
                 .firstOrNull ??
             '',
-        'files': uploadedUrls
+        'otherFiles': uploadedUrls
             .where((u) =>
                 !u.contains('.mp4') &&
                 !u.contains('.mov') &&
@@ -598,22 +575,41 @@ class ChatPageState extends State<ChatPage> {
                     children: [
                       // 头像 (仅显示对方头像)
                       if (!isMe)
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: AppColors.onSurfaceVariant(context),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Text(
-                              senderName.isNotEmpty ? senderName[0] : "?",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: AppColors.onSurfaceVariant(context),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  senderName.isNotEmpty ? senderName[0] : "?",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
+                            if (widget.chatType == 'GROUP')
+                              SizedBox(
+                                width: 40,
+                                child: Text(
+                                  senderName,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: AppColors.subtitle(context),
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
                         ),
                       const SizedBox(width: 10),
 

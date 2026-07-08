@@ -375,6 +375,9 @@ Window {
                                 if (parsed.mentions) msgMentions = parsed.mentions;
                             }
                         } catch(e) {}
+                        var senderName = "";
+                        if (payload.sender && typeof payload.sender === "object")
+                            senderName = payload.sender.name || "";
                         messageModel.append({
                             "msgId": payload.msgId || payload.id || "",
                             "content": msgContent,
@@ -386,7 +389,8 @@ Window {
                             "edited": false,
                             "read": false,
                             "reply": msgReply,
-                            "mentions": msgMentions
+                            "mentions": msgMentions,
+                            "senderName": senderName
                         });
                     }
                     // 窗口后台或不在当前对话时弹通知
