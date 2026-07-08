@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../models/ui_message.dart';
 import '../services/file_cache.dart';
+import '../utils/download.dart' show saveFile;
 import '../widgets/message_search_delegate.dart';
+import '../widgets/user_card.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -28,6 +31,8 @@ class ChatPage extends StatefulWidget {
   final VoidCallback? onLoadMore;
   final bool hasMore;
   final bool isLoadingHistory;
+  final String currentUserId;
+  final void Function(String userId, String userName)? onOpenPrivateChat;
 
   const ChatPage({
     Key? key,
@@ -47,6 +52,8 @@ class ChatPage extends StatefulWidget {
     this.onLoadMore,
     this.hasMore = true,
     this.isLoadingHistory = false,
+    this.currentUserId = '',
+    this.onOpenPrivateChat,
   }) : super(key: key);
 
   @override
@@ -215,6 +222,58 @@ class ChatPageState extends State<ChatPage> {
     );
   }
 
+  Future<void> _saveFile(UiMessage message) async {
+    final url = message.files.isNotEmpty ? message.files.first : '';
+    final name = message.names.isNotEmpty ? message.names.first : 'download';
+    if (url.isEmpty) return;
+    final fullUrl = url.startsWith('http')
+        ? url
+        : '${widget.serverUrl}$url';
+    try {
+      final resp = await http.get(Uri.parse(fullUrl));
+      if (resp.statusCode == 200) {
+        final path = await saveFile(resp.bodyBytes, name);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('已保存: $path')),
+          );
+        }
+      }
+    } catch (e) {
+      debugPrint('[Chat] save error: $e');
+    }
+  }
+
+  void _showMessagePopup(BuildContext ctx, UiMessage message, Offset position) {
+    final items = <PopupMenuEntry<String>>[
+      const PopupMenuItem(value: 'reply', child: ListTile(leading: Icon(Icons.reply), title: Text('回复'), dense: true)),
+      if (message.body.isNotEmpty && message.files.isEmpty)
+        const PopupMenuItem(value: 'copy', child: ListTile(leading: Icon(Icons.copy), title: Text('复制'), dense: true)),
+      if (message.files.isNotEmpty)
+        const PopupMenuItem(value: 'save', child: ListTile(leading: Icon(Icons.save_alt), title: Text('保存'), dense: true)),
+      const PopupMenuItem(value: 'forward', child: ListTile(leading: Icon(Icons.forward), title: Text('转发'), dense: true)),
+      if (message.isMe && message.msgId.isNotEmpty)
+        const PopupMenuItem(value: 'revoke', child: ListTile(leading: Icon(Icons.undo), title: Text('撤回'), dense: true)),
+      if (message.isMe && message.msgId.isNotEmpty)
+        const PopupMenuItem(value: 'edit', child: ListTile(leading: Icon(Icons.edit), title: Text('编辑'), dense: true)),
+      if (message.msgId.isNotEmpty)
+        const PopupMenuItem(value: 'delete', child: ListTile(leading: Icon(Icons.delete, color: Colors.red), title: Text('删除', style: TextStyle(color: Colors.red)), dense: true)),
+    ];
+    showMenu<String>(context: ctx, position: RelativeRect.fromLTRB(position.dx, position.dy, position.dx + 1, position.dy + 1), items: items)
+        .then((value) {
+      if (value == null) return;
+      switch (value) {
+        case 'reply': _replyTo(message); break;
+        case 'copy': Clipboard.setData(ClipboardData(text: message.body)); break;
+        case 'save': _saveFile(message); break;
+        case 'forward': widget.onForward?.call(message.body); break;
+        case 'revoke': _revokeMessage(message.msgId); break;
+        case 'edit': _editMessage(message); break;
+        case 'delete': _deleteMessage(message.msgId); break;
+      }
+    });
+  }
+
   void _showMessageMenu(UiMessage message) {
     showModalBottomSheet(
       context: context,
@@ -229,6 +288,23 @@ class ChatPageState extends State<ChatPage> {
                 onTap: () {
                   Navigator.pop(ctx);
                   Clipboard.setData(ClipboardData(text: message.body));
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.reply),
+              title: const Text('回复'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _replyTo(message);
+              },
+            ),
+            if (message.files.isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.save_alt),
+                title: const Text('保存'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _saveFile(message);
                 },
               ),
             ListTile(
@@ -289,6 +365,16 @@ class ChatPageState extends State<ChatPage> {
   }
 
   String? _editingMsgId;
+  UiMessage? _replyToMsg;
+
+  void _replyTo(UiMessage message) {
+    setState(() => _replyToMsg = message);
+    _focusNode.requestFocus();
+  }
+
+  void _cancelReply() {
+    setState(() => _replyToMsg = null);
+  }
 
   void _editMessage(UiMessage message) {
     _editingMsgId = message.msgId;
@@ -394,11 +480,18 @@ class ChatPageState extends State<ChatPage> {
         var request = http.MultipartRequest(
             'POST', Uri.parse('${widget.serverUrl}/api/upload'));
         request.headers['Authorization'] = 'Bearer ${widget.token}';
-        request.files.add(await http.MultipartFile.fromPath('file', path));
+        if (kIsWeb) {
+          final resp = await http.get(Uri.parse(path));
+          final name = path.split('/').last;
+          request.files.add(http.MultipartFile.fromBytes('file', resp.bodyBytes, filename: name));
+        } else {
+          request.files.add(await http.MultipartFile.fromPath('file', path));
+        }
         final response = await request.send();
         if (response.statusCode == 200) {
-          final data = jsonDecode(await response.stream.bytesToString());
-          if (data['url'] != null) {
+          final body = jsonDecode(await response.stream.bytesToString());
+          final data = (body is Map && body['success'] == true) ? body['data'] : body;
+          if (data != null && data['url'] != null) {
             uploadedUrls.add(data['url']);
             uploadedMimes.add(data['mime'] ?? '');
             uploadedNames.add(data['name'] ?? path.split('/').last);
@@ -415,7 +508,7 @@ class ChatPageState extends State<ChatPage> {
 
     // Build message content
     String content = text;
-    if (uploadedUrls.isNotEmpty) {
+    if (uploadedUrls.isNotEmpty || _replyToMsg != null) {
       final msg = {
         'body': text,
         'files': uploadedUrls,
@@ -437,7 +530,21 @@ class ChatPageState extends State<ChatPage> {
                 !u.contains('.gif'))
             .toList(),
       };
+      if (_replyToMsg != null) {
+        msg['reply'] = {
+          'messageId': _replyToMsg!.msgId,
+          'preview': _replyToMsg!.body,
+        };
+      }
       content = jsonEncode(msg);
+    } else if (_replyToMsg != null) {
+      content = jsonEncode({
+        'body': text,
+        'reply': {
+          'messageId': _replyToMsg!.msgId,
+          'preview': _replyToMsg!.body,
+        },
+      });
     }
 
     if (content.isNotEmpty || uploadedUrls.isNotEmpty) {
@@ -447,6 +554,7 @@ class ChatPageState extends State<ChatPage> {
         _pendingImages.clear();
         _pendingFiles.clear();
         _pendingVideo = '';
+        _replyToMsg = null;
       });
       _focusNode.requestFocus();
     }
@@ -577,46 +685,64 @@ class ChatPageState extends State<ChatPage> {
                     children: [
                       // 头像 (仅显示对方头像)
                       if (!isMe)
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: AppColors.onSurfaceVariant(context),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Center(
-                                child: Text(
-                                  senderName.isNotEmpty ? senderName[0] : "?",
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (widget.chatType == 'GROUP')
-                              SizedBox(
+                        GestureDetector(
+                          onTap: message.senderId.isNotEmpty
+                                ? () {
+                                  final sid = message.senderId;
+                                  final sname = message.senderName;
+                                  showUserProfile(
+                                    context: context,
+                                    userId: sid,
+                                    serverUrl: widget.serverUrl,
+                                    token: widget.token,
+                                    currentUserId: widget.currentUserId,
+                                    groupId: widget.chatType == 'GROUP' ? widget.chatId : null,
+                                    onSendMessage: (uid) => widget.onOpenPrivateChat?.call(uid, sname),
+                                  );
+                                }
+                              : null,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
                                 width: 40,
-                                child: Text(
-                                  senderName,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: AppColors.subtitle(context),
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: AppColors.onSurfaceVariant(context),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    senderName.isNotEmpty ? senderName[0] : "?",
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                          ],
+                              if (widget.chatType == 'GROUP')
+                                SizedBox(
+                                  width: 40,
+                                  child: Text(
+                                    senderName,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: AppColors.subtitle(context),
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       const SizedBox(width: 10),
 
                       // 消息气泡
                       GestureDetector(
+                        onSecondaryTapUp: (details) => _showMessagePopup(context, message, details.globalPosition),
                         onLongPress: () => _showMessageMenu(message),
                         child: Column(
                           crossAxisAlignment: isMe
@@ -926,12 +1052,19 @@ class ChatPageState extends State<ChatPage> {
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(8),
-                              child: Image.file(
-                                File(entry.value),
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Icon(Icons.image,
-                                    color: AppColors.subtitle(context)),
-                              ),
+                              child: kIsWeb
+                                  ? Image.network(
+                                      entry.value,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Icon(Icons.image,
+                                          color: AppColors.subtitle(context)),
+                                    )
+                                  : Image.file(
+                                      File(entry.value),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Icon(Icons.image,
+                                          color: AppColors.subtitle(context)),
+                                    ),
                             ),
                           ),
                           Positioned(
@@ -1112,6 +1245,33 @@ class ChatPageState extends State<ChatPage> {
                         },
                       ),
                     ),
+                  if (_replyToMsg != null)
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                      color: AppColors.surface(context),
+                      child: Row(
+                        children: [
+                          Icon(Icons.reply, size: 16, color: AppColors.primary(context)),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _replyToMsg!.body.isNotEmpty
+                                  ? _replyToMsg!.body
+                                  : _replyToMsg!.names.isNotEmpty
+                                      ? _replyToMsg!.names.first
+                                      : '[文件]',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 12, color: AppColors.subtitle(context)),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: _cancelReply,
+                            child: Icon(Icons.close, size: 16, color: AppColors.subtitle(context)),
+                          ),
+                        ],
+                      ),
+                    ),
                   Container(
                     height: 60,
                     color: AppColors.surface(context),
@@ -1262,26 +1422,31 @@ class _CachedImage extends StatefulWidget {
 class _CachedImageState extends State<_CachedImage> {
   File? _cachedFile;
   bool _loading = true;
+  late final String _fullUrl;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _fullUrl = widget.url.startsWith('http')
+        ? widget.url
+        : '${widget.serverUrl ?? ''}${widget.url}';
+    if (kIsWeb) {
+      _loading = false;
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load() async {
     final cache = await FileCache.getInstance();
-    final fullUrl = widget.url.startsWith('http')
-        ? widget.url
-        : '${widget.serverUrl ?? ''}${widget.url}';
-    if (cache.isCached(fullUrl)) {
+    if (cache.isCached(_fullUrl)) {
       if (mounted) setState(() {
-        _cachedFile = cache.getCached(fullUrl);
+        _cachedFile = cache.getCached(_fullUrl);
         _loading = false;
       });
     } else {
       try {
-        final path = await cache.download(fullUrl);
+        final path = await cache.download(_fullUrl);
         if (mounted) setState(() {
           _cachedFile = File(path);
           _loading = false;
@@ -1300,6 +1465,18 @@ class _CachedImageState extends State<_CachedImage> {
         height: widget.height ?? 200,
         color: Colors.grey[200],
         child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+    if (kIsWeb) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.network(
+          _fullUrl,
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit ?? BoxFit.cover,
+          errorBuilder: (_, __, ___) => widget.errorWidget,
+        ),
       );
     }
     if (_cachedFile != null) {

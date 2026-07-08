@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import '../models/post.dart';
 
@@ -144,7 +145,13 @@ class TimelineService {
   Future<String> uploadFile(String filePath) async {
     var request = http.MultipartRequest('POST', Uri.parse('$serverUrl/api/upload'));
     request.headers['Authorization'] = 'Bearer $token';
-    request.files.add(await http.MultipartFile.fromPath('file', filePath));
+    if (kIsWeb) {
+      final resp = await http.get(Uri.parse(filePath));
+      final name = filePath.split('/').last;
+      request.files.add(http.MultipartFile.fromBytes('file', resp.bodyBytes, filename: name));
+    } else {
+      request.files.add(await http.MultipartFile.fromPath('file', filePath));
+    }
     final response = await request.send();
     final body = await response.stream.bytesToString();
     if (response.statusCode == 200) {

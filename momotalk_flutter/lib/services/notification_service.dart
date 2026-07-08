@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 class NotificationService {
@@ -6,6 +7,7 @@ class NotificationService {
   void Function(String?)? onNotificationTap;
 
   Future<void> init() async {
+    if (kIsWeb) return;
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosSettings = DarwinInitializationSettings(
       requestAlertPermission: false,
@@ -47,6 +49,7 @@ class NotificationService {
     String? conversationId,
     String chatType = 'PRIVATE',
   }) async {
+    if (kIsWeb) return;
     final id = conversationId?.hashCode ?? DateTime.now().millisecondsSinceEpoch;
     final payload = conversationId != null ? '$chatType:$conversationId' : null;
     const androidDetails = AndroidNotificationDetails(

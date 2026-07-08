@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import '../theme/app_colors.dart';
 
@@ -116,14 +117,23 @@ class _PostEditorState extends State<PostEditor> {
                             ),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(8),
-                              child: Image.file(
-                                File(entry.value),
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Icon(
-                                  Icons.image,
-                                  color: AppColors.subtitle(context),
-                                ),
-                              ),
+                              child: kIsWeb
+                                  ? Image.network(
+                                      entry.value,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        Icons.image,
+                                        color: AppColors.subtitle(context),
+                                      ),
+                                    )
+                                  : Image.file(
+                                      File(entry.value),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        Icons.image,
+                                        color: AppColors.subtitle(context),
+                                      ),
+                                    ),
                             ),
                           ),
                           Positioned(

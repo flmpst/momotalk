@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/services.dart';
@@ -66,7 +67,12 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
         Uri.parse('${widget.serverUrl}/api/upload'),
       );
       request.headers['Authorization'] = 'Bearer ${widget.token}';
-      request.files.add(await http.MultipartFile.fromPath('file', picked.path));
+      if (kIsWeb) {
+        final bytes = await picked.readAsBytes();
+        request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: picked.name));
+      } else {
+        request.files.add(await http.MultipartFile.fromPath('file', picked.path));
+      }
       final streamed = await request.send();
       final response = await http.Response.fromStream(streamed);
 

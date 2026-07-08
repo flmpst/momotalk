@@ -28,8 +28,11 @@ import 'theme/app_colors.dart';
 import 'services/timeline_service.dart';
 import 'services/notification_service.dart';
 import 'l10n/app_localizations.dart';
+import 'utils/context_menu.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  disableBrowserContextMenu();
   runApp(const MoMoTalkApp());
 }
 
@@ -553,7 +556,6 @@ String get _deviceType {
         myToken = '';
         _wsClosing = true;
         socket?.sink.close();
-        _wsClosing = false;
         if (mounted) {
           showDialog(
             context: context,
@@ -578,8 +580,8 @@ String get _deviceType {
         print('❌ [WS] 服务器错误: $reason');
         if (reason == 'banned') {
           _wsClosing = true;
+          myToken = '';
           socket?.sink.close();
-          _wsClosing = false;
           if (mounted) {
             showDialog(
               context: context,
@@ -1345,6 +1347,7 @@ String get _deviceType {
                               chatType: currentChatType,
                               serverUrl: serverUrl,
                               token: myToken,
+                              currentUserId: myUserId,
                               onSendMessage: (text) {
                                 _sendMessage(text);
                               },
@@ -1356,9 +1359,10 @@ String get _deviceType {
                               onLoadMore: _loadMoreHistory,
                               hasMore: _hasMoreHistory,
                               isLoadingHistory: _isLoadingHistory,
+                              onOpenPrivateChat: _openPrivateChat,
                             ),
-                    ),
-                  ],
+                     ),
+                   ],
                 ),
               ),
               // Timeline 页面 (tab 1) - 始终保持 mounted
@@ -1563,6 +1567,7 @@ String get _deviceType {
               isMobile: true,
               serverUrl: serverUrl,
               token: myToken,
+              currentUserId: myUserId,
               onSendMessage: (text) {
                 _sendMessage(text);
               },
@@ -1574,6 +1579,7 @@ String get _deviceType {
               onLoadMore: _loadMoreHistory,
               hasMore: _hasMoreHistory,
               isLoadingHistory: _isLoadingHistory,
+              onOpenPrivateChat: _openPrivateChat,
             ),
           ),
         );
@@ -1623,6 +1629,29 @@ String get _deviceType {
         }
       },
     ));
+  }
+
+  void _openPrivateChat(String userId, String userName) {
+    final existing = contacts.where((c) => c['userId'] == userId || c['targetId'] == userId).firstOrNull;
+    if (existing != null) {
+      final convId = existing['convId'] ?? userId;
+      setState(() {
+        currentChatId = convId;
+        currentChatName = existing['name'] ?? userName;
+        currentChatType = 'PRIVATE';
+        messages.clear();
+      });
+      _loadHistory(convId, 'PRIVATE');
+      _markAsRead(convId);
+    } else {
+      setState(() {
+        currentChatId = userId;
+        currentChatName = userName;
+        currentChatType = 'PRIVATE';
+        messages.clear();
+      });
+      _loadHistory(userId, 'PRIVATE');
+    }
   }
 
   void _showAddContactDialog() {
