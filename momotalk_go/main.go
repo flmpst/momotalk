@@ -138,7 +138,7 @@ func main() {
 	}))
 
 	mux.HandleFunc("/api/upload", cors(logRequest(authenticate(handleUpload))))
-	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads"))))
+	mux.Handle("/uploads/", corsHandler(http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads")))))
 
 	mux.HandleFunc("/api/posts", authAPI(handleCreatePost))
 	mux.HandleFunc("/api/timeline", authAPI(handleGetTimeline))
@@ -216,6 +216,8 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 	log.Println("[Server] shutting down...")
+
+	hub.closeAll()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

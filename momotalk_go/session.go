@@ -47,6 +47,11 @@ func (h *WSHub) run() {
 			var updated []*SessionInfo
 			for _, es := range existing {
 				if es.Device == s.Device {
+					select {
+					case es.send <- wsEvent("disconnect", map[string]string{"reason": "session_replaced"}):
+					default:
+					}
+					closeSend(es.send)
 					es.conn.Close()
 					continue
 				}
@@ -171,6 +176,37 @@ func (h *WSHub) getUserSessions(userID string) []*SessionInfo {
 	return result
 }
 
+func (s *SessionInfo) Disconnect(reason string) {
+	payload, _ := json.Marshal(map[string]interface{}{
+		"event": "disconnect",
+		"data":  map[string]string{"reason": reason},
+	})
+	select {
+	case s.send <- payload:
+		time.Sleep(100 * time.Millisecond)
+	default:
+	}
+
+	hub.mu.Lock()
+	sl := hub.sessions[s.UserID]
+	var updated []*SessionInfo
+	for _, es := range sl {
+		if es.ID == s.ID {
+			continue
+		}
+		updated = append(updated, es)
+	}
+	if len(updated) == 0 {
+		delete(hub.sessions, s.UserID)
+	} else {
+		hub.sessions[s.UserID] = updated
+	}
+	hub.mu.Unlock()
+
+	closeSend(s.send)
+	s.conn.Close()
+}
+
 func (h *WSHub) kickSession(sessionID string) bool {
 	h.mu.Lock()
 	var target *SessionInfo
@@ -197,16 +233,7 @@ func (h *WSHub) kickSession(sessionID string) bool {
 	h.mu.Unlock()
 	if target != nil {
 		dbExecLog("UPDATE users SET token_version = COALESCE(token_version,0) + 1 WHERE id=?", targetUserID)
-		payload, _ := json.Marshal(map[string]interface{}{
-			"event": "disconnect",
-			"data":  map[string]string{"reason": "kicked"},
-		})
-		select {
-		case target.send <- payload:
-			time.Sleep(100 * time.Millisecond)
-		default:
-		}
-		target.conn.Close()
+		target.Disconnect("kicked")
 		return true
 	}
 	return false
@@ -217,35 +244,17 @@ func closeSend(ch chan []byte) {
 	close(ch)
 }
 
-func (h *WSHub) gracefulKick(s *SessionInfo) {
-	payload, _ := json.Marshal(map[string]interface{}{
-		"event": "disconnect",
-		"data":  map[string]string{"reason": "session_replaced"},
-	})
-	select {
-	case s.send <- payload:
-		time.Sleep(100 * time.Millisecond)
-	default:
-	}
-
+func (h *WSHub) closeAll() {
 	h.mu.Lock()
-	sl := h.sessions[s.UserID]
-	var updated []*SessionInfo
-	for _, es := range sl {
-		if es.ID == s.ID {
-			continue
-		}
-		updated = append(updated, es)
-	}
-	if len(updated) == 0 {
-		delete(h.sessions, s.UserID)
-	} else {
-		h.sessions[s.UserID] = updated
-	}
+	sessions := h.sessions
+	h.sessions = make(map[string][]*SessionInfo)
 	h.mu.Unlock()
-
-	closeSend(s.send)
-	s.conn.Close()
+	for _, sl := range sessions {
+		for _, s := range sl {
+			s.Disconnect("server_restart")
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
 }
 
 func isBanned(userID string) (bool, string) {

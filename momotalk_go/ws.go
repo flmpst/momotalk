@@ -157,7 +157,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				}
 				for _, es := range existing {
 					if es.Device == device {
-						hub.gracefulKick(es)
+						es.Disconnect("session_replaced")
 						break
 					}
 				}
@@ -245,8 +245,8 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 					if err == nil {
 						msgID := genID()
 						now := time.Now().UTC().Format(time.RFC3339)
-						dbExecLog("INSERT INTO messages (id, conversation_id, sender_id, content) VALUES (?, ?, ?, ?)",
-							msgID, convID, session.UserID, content)
+						dbExecLog("INSERT INTO messages (id, conversation_id, sender_id, content, created_at) VALUES (?, ?, ?, ?, ?)",
+							msgID, convID, session.UserID, content, now)
 
 						updateConversation(convID, session.UserID, content, now, false)
 
@@ -257,6 +257,9 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 							"createdAt": now, "sender": sender,
 						}
 
+						convUpdatedPayload := wsEvent("conversation_updated", map[string]interface{}{
+							"conversationId": convID,
+						})
 						if convType == "GROUP" {
 							if gRows, err := db.Query("SELECT user_id FROM group_members WHERE group_id=?", convID); err == nil {
 								for gRows.Next() {
@@ -266,6 +269,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 										ensureConversation(uid, "GROUP", convID)
 										updateConversation(convID, uid, content, now, true)
 										hub.sendToUser(uid, wsEvent("new_message", msgPayload))
+										hub.sendToUser(uid, convUpdatedPayload)
 									}
 								}
 								if err := gRows.Err(); err != nil {
@@ -278,6 +282,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 							ensureConversation(peerID, "PRIVATE", convID)
 							updateConversation(convID, peerID, content, now, true)
 							hub.sendToUser(peerID, wsEvent("new_message", msgPayload))
+							hub.sendToUser(peerID, convUpdatedPayload)
 							if !hub.userHasSession(peerID) {
 								dbExecLog("INSERT INTO offline_messages (id, receiver_id, payload) VALUES (?, ?, ?)",
 									genID(), peerID, mustJSON(wsEvent("new_message", msgPayload)))

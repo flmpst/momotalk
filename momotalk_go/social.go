@@ -191,7 +191,9 @@ func handleFriendRequestAccept(w http.ResponseWriter, r *http.Request) {
 	findOrCreateConversation(userID, "PRIVATE", fromID)
 	findOrCreateConversation(fromID, "PRIVATE", userID)
 	peer := getPeer(userID)
-	hub.sendToUser(fromID, wsEvent("friend_accepted", map[string]interface{}{"byUserId": userID, "byUserName": peer.Name}))
+	evt := wsEvent("friend_accepted", map[string]interface{}{"byUserId": userID, "byUserName": peer.Name})
+	hub.sendToUser(fromID, evt)
+	hub.sendToUser(userID, evt)
 	jsonResponse(w, 200, nil)
 }
 

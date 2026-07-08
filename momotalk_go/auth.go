@@ -248,7 +248,7 @@ func handleGetUser(w http.ResponseWriter, r *http.Request) {
 		"id": user.ID, "name": user.Name, "avatar": user.Avatar, "bio": user.Bio,
 		"friendCode": user.FriendCode, "role": user.Role, "banned": user.Banned,
 		"bannedUntil": nullStr(user.BannedUntil), "lastSeen": nullStr(user.LastSeen),
-		"createdAt": user.CreatedAt, "isFollowing": isFollowing,
+		"createdAt": user.CreatedAt, "isFollowing": isFollowing, "online": hub.userHasSession(id),
 	})
 }
 

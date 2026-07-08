@@ -12,6 +12,18 @@ import (
 	"unicode"
 )
 
+var mimeExtMap = map[string]string{
+	"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
+	"image/webp": ".webp", "image/svg+xml": ".svg",
+	"video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm",
+	"audio/mpeg": ".mp3", "audio/ogg": ".ogg", "audio/wav": ".wav",
+	"application/pdf": ".pdf", "application/zip": ".zip",
+}
+
+func mimeToExt(mime string) string {
+	return mimeExtMap[mime]
+}
+
 func sanitizeFilename(name string) string {
 	// 1. Strip directory components
 	s := filepath.Base(name)
@@ -80,10 +92,17 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 
 	hash := sha256.Sum256(data)
 	sha256hash := hex.EncodeToString(hash[:])
+	mime := handler.Header.Get("Content-Type")
+	if mime == "" || mime == "application/octet-stream" {
+		mime = http.DetectContentType(data)
+	}
 
 	// Sanitize filename against path traversal, control chars, etc.
 	safeName := sanitizeFilename(handler.Filename)
 	ext := filepath.Ext(safeName)
+	if ext == "" {
+		ext = mimeToExt(mime)
+	}
 	filename := sha256hash + ext
 	url := "/uploads/" + filename
 
@@ -94,7 +113,7 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[Upload] dedup: name=%s sha256=%s url=%s", safeName, sha256hash, existingURL)
 		jsonResponse(w, 200, UploadResult{
 			URL: existingURL, Name: safeName,
-			MIME: handler.Header.Get("Content-Type"),
+			MIME: mime,
 			Size: int64(len(data)), SHA256: sha256hash,
 		})
 		return
@@ -112,17 +131,17 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	log.Printf("[Upload] file: name=%s size=%d mime=%s sha256=%s", safeName, len(data), handler.Header.Get("Content-Type"), sha256hash)
+	log.Printf("[Upload] file: name=%s size=%d mime=%s sha256=%s", safeName, len(data), mime, sha256hash)
 
 	_, err = db.Exec("INSERT INTO file_hashes (sha256, url, name, mime, size) VALUES (?, ?, ?, ?, ?)",
-		sha256hash, url, safeName, handler.Header.Get("Content-Type"), int64(len(data)))
+		sha256hash, url, safeName, mime, int64(len(data)))
 	if err != nil {
 		log.Printf("[Upload] failed to record file hash: %v", err)
 	}
 
 	jsonResponse(w, 200, UploadResult{
 		URL: url, Name: safeName,
-		MIME: handler.Header.Get("Content-Type"),
+		MIME: mime,
 		Size: int64(len(data)), SHA256: sha256hash,
 	})
 }

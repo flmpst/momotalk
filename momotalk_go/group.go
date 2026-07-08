@@ -172,6 +172,9 @@ func handleKickMember(w http.ResponseWriter, r *http.Request) {
 	log.Printf("[Group] kick: target=%s from group=%s by %s", req.TargetUserID, req.GroupID, userID)
 	dbExecLog("DELETE FROM group_members WHERE group_id=? AND user_id=?", req.GroupID, req.TargetUserID)
 	dbExecLog("DELETE FROM conversations WHERE id=? AND user_id=?", req.GroupID, req.TargetUserID)
+	hub.sendToUser(req.TargetUserID, wsEvent("conversation_updated", map[string]interface{}{
+		"conversationId": req.GroupID,
+	}))
 	jsonResponse(w, 200, nil)
 }
 
@@ -291,6 +294,9 @@ func handleUpdateGroupName(w http.ResponseWriter, r *http.Request) {
 	eventPayload := wsEvent("group_name_updated", map[string]interface{}{
 		"groupId": groupID, "name": req.Name,
 	})
+	convPayload := wsEvent("conversation_updated", map[string]interface{}{
+		"conversationId": groupID,
+	})
 	rows, err := db.Query("SELECT user_id FROM group_members WHERE group_id=?", groupID)
 	if err == nil {
 		for rows.Next() {
@@ -298,6 +304,7 @@ func handleUpdateGroupName(w http.ResponseWriter, r *http.Request) {
 			rows.Scan(&uid)
 			if uid != userID {
 				hub.sendToUser(uid, eventPayload)
+				hub.sendToUser(uid, convPayload)
 			}
 		}
 		rows.Close()

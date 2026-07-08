@@ -57,7 +57,134 @@
 ```
 Authorization: Bearer {token}
 ```
-Token 有效期 30 天。
+Token 有效期 30 天。Token 支持版本控制（`token_version` 字段），修改密码或管理员手动操作可使旧令牌失效。
+
+---
+
+## 会话管理模块
+
+### GET /api/sessions
+获取当前用户的所有活跃会话（需认证）
+
+**响应:** `200`
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "sessionId": "string",
+      "device": "pc" | "phone" | "pad" | "unknown",
+      "remoteAddr": "string",
+      "connected": true,
+      "createdAt": "datetime"
+    }
+  ]
+}
+```
+
+---
+
+### DELETE /api/sessions/:sessionId
+踢掉指定会话（需认证，仅自己的会话）
+
+**响应:** `200` (data 为 null)
+
+---
+
+## 管理员模块
+
+所有管理员接口使用 `adminOnly` 中间件，需要 `role = "admin"`。
+
+### GET /api/admin/stats
+获取服务器统计（需管理员）
+
+**响应:** `200`
+```json
+{
+  "success": true,
+  "data": {
+    "totalUsers": 0,
+    "totalMessages": 0,
+    "totalGroups": 0,
+    "totalPosts": 0,
+    "totalUploads": 0,
+    "activeSessions": 0
+  }
+}
+```
+
+---
+
+### GET /api/admin/users
+获取所有用户列表（需管理员）
+
+**响应:** `200`
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "string", "name": "string", "role": "user" | "admin",
+      "avatar": "string", "banned": 0 | 1, "bannedUntil": "datetime | null",
+      "lastSeen": "datetime", "createdAt": "datetime"
+    }
+  ]
+}
+```
+
+---
+
+### PUT /api/admin/users/:id/role
+修改用户角色（需管理员）
+
+**请求体:** `{ "role": "user" | "admin" }`
+
+**响应:** `200` (data 为 null)
+**错误:** `400 INVALID_PARAMS` / `403 NOT_ADMIN`
+
+---
+
+### PUT /api/admin/users/:id/ban
+封禁用户（需管理员）
+
+**请求体:** `{ "duration": "1h" | "24h" | "7d" | "30d" | "forever" }`
+
+**响应:** `200` (data 为 null)
+
+---
+
+### PUT /api/admin/users/:id/unban
+解封用户（需管理员）
+
+**响应:** `200` (data 为 null)
+
+---
+
+### GET /api/admin/sessions
+获取所有活跃会话（需管理员）
+
+**响应:** `200`
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "sessionId": "string", "userId": "string", "userName": "string",
+      "device": "string", "remoteAddr": "string", "connected": true,
+      "createdAt": "datetime"
+    }
+  ]
+}
+```
+
+---
+
+### DELETE /api/admin/sessions/:sessionId
+强制踢掉任意会话（需管理员）
+
+**响应:** `200` (data 为 null)
+
+---
 
 ---
 
@@ -75,6 +202,31 @@ Token 有效期 30 天。
     "maxImageCount": 9,
     "supportedMessageTypes": ["TEXT", "IMAGE", "VIDEO", "FILE", "VOICE", "SYSTEM"],
     "supportedChannels": ["PUBLIC", "FRIENDS"],
+    "serverVersion": "2.0.0"
+  }
+}
+```
+
+---
+
+### GET /api/system/capabilities
+获取服务器能力声明（无需认证，客户端可用此判断兼容性）
+
+**响应:** `200`
+```json
+{
+  "success": true,
+  "data": {
+    "messageEdit": true,
+    "messageRevoke": true,
+    "messageRevokeTimeout": 1800,
+    "fileUpload": true,
+    "maxUploadSize": 33554432,
+    "timeline": true,
+    "groups": true,
+    "voiceCall": false,
+    "videoCall": false,
+    "webrtc": false,
     "serverVersion": "2.0.0"
   }
 }
@@ -498,6 +650,25 @@ Token 有效期 30 天。
 
 ---
 
+### PATCH /api/groups/:groupId/name
+更新群组名称（需认证，仅管理员/群主）
+
+**请求体:** `{ "name": "string" }`
+
+**响应:** `200` (data 为 null)
+
+---
+
+### PATCH /api/groups/:groupId/role
+修改群成员角色（需认证，仅群主/管理员）
+
+**请求体:** `{ "userId": "string", "role": "ADMIN" | "MEMBER" }`
+
+**响应:** `200` (data 为 null)
+**错误:** `403 NOT_OWNER`
+
+---
+
 ### POST /api/groups/leave
 退出群组（需认证）
 
@@ -871,6 +1042,86 @@ ws://0.0.0.0:3000/ws
 {
   "event": "friend_accepted",
   "data": { "byUserId": "string", "byUserName": "string" }
+}
+```
+
+#### message_revoked
+```json
+{
+  "event": "message_revoked",
+  "data": { "msgId": "string", "senderId": "string", "senderName": "string", "revokedAt": "datetime" }
+}
+```
+
+#### message_deleted
+```json
+{
+  "event": "message_deleted",
+  "data": { "msgId": "string", "deletedAt": "datetime" }
+}
+```
+
+#### message_edited
+```json
+{
+  "event": "message_edited",
+  "data": { "msgId": "string", "content": "string", "editedAt": "datetime" }
+}
+```
+
+#### user_status
+```json
+{
+  "event": "user_status",
+  "data": { "userId": "string", "online": true }
+}
+```
+
+#### read_receipt
+```json
+{
+  "event": "read_receipt",
+  "data": { "conversationId": "string", "userId": "string", "readAt": "datetime" }
+}
+```
+
+#### new_comment
+```json
+{
+  "event": "new_comment",
+  "data": { "postId": "string", "comment": { "id": "string", "userId": "string", "userName": "string", "content": "string", "createdAt": "datetime" } }
+}
+```
+
+#### new_like
+```json
+{
+  "event": "new_like",
+  "data": { "postId": "string", "userId": "string", "userName": "string" }
+}
+```
+
+#### group_name_updated
+```json
+{
+  "event": "group_name_updated",
+  "data": { "groupId": "string", "name": "string" }
+}
+```
+
+#### group_announcement_updated
+```json
+{
+  "event": "group_announcement_updated",
+  "data": { "groupId": "string", "announcement": "string" }
+}
+```
+
+#### disconnect
+```json
+{
+  "event": "disconnect",
+  "data": { "reason": "string" }
 }
 ```
 

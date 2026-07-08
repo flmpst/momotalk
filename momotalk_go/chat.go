@@ -223,8 +223,8 @@ func handleSendMessage(w http.ResponseWriter, r *http.Request) {
 
 	msgID := genID()
 	now := time.Now().UTC().Format(time.RFC3339)
-	if _, err := db.Exec("INSERT INTO messages (id, conversation_id, sender_id, content, message_type, meta, reply_to_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		msgID, req.ConversationID, userID, req.Content, req.MessageType, metaJSON, nullStr(req.ReplyToID)); err != nil {
+	if _, err := db.Exec("INSERT INTO messages (id, conversation_id, sender_id, content, message_type, meta, reply_to_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		msgID, req.ConversationID, userID, req.Content, req.MessageType, metaJSON, nullStr(req.ReplyToID), now); err != nil {
 		jsonError(w, 500, "INTERNAL_ERROR", "failed to save message")
 		return
 	}
@@ -253,6 +253,9 @@ func handleSendMessage(w http.ResponseWriter, r *http.Request) {
 		"replyToId": nullStr(req.ReplyToID), "createdAt": now, "sender": sender,
 	}
 
+	convUpdatedPayload := wsEvent("conversation_updated", map[string]interface{}{
+		"conversationId": req.ConversationID,
+	})
 	if convType == "GROUP" {
 		go func() {
 			if gRows, err := db.Query("SELECT user_id FROM group_members WHERE group_id=?", req.ConversationID); err == nil {
@@ -261,6 +264,7 @@ func handleSendMessage(w http.ResponseWriter, r *http.Request) {
 					gRows.Scan(&uid)
 					if uid != userID {
 						hub.sendToUser(uid, wsEvent("new_message", msgPayload))
+						hub.sendToUser(uid, convUpdatedPayload)
 					}
 				}
 				if err := gRows.Err(); err != nil {
@@ -279,6 +283,7 @@ func handleSendMessage(w http.ResponseWriter, r *http.Request) {
 				peerID = parts[0]
 			}
 			hub.sendToUser(peerID, wsEvent("new_message", msgPayload))
+			hub.sendToUser(peerID, convUpdatedPayload)
 			if !hub.userHasSession(peerID) {
 				dbExecLog("INSERT INTO offline_messages (id, receiver_id, payload) VALUES (?, ?, ?)",
 					genID(), peerID, mustJSON(wsEvent("new_message", msgPayload)))
@@ -456,8 +461,11 @@ func handleRevokeMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 403, "NOT_MESSAGE_OWNER", "can only revoke your own messages")
 		return
 	}
-	t, _ := time.Parse(time.RFC3339, createdAt)
-	if time.Since(t) > 30*time.Minute {
+	t, err2 := time.Parse(time.RFC3339, createdAt)
+	if err2 != nil {
+		t, err2 = time.Parse("2006-01-02 15:04:05", createdAt)
+	}
+	if err2 != nil || time.Since(t) > 30*time.Minute {
 		jsonError(w, 400, "REVOKE_TIMEOUT", "revoke time limit exceeded (30 min)")
 		return
 	}

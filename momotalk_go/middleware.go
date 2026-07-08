@@ -50,26 +50,42 @@ func authenticate(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func addCORSHeaders(w http.ResponseWriter, r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	allowedOrigin := corsOrigin
+	if allowedOrigin == "" && origin != "" {
+		allowedOrigin = origin
+	}
+	if allowedOrigin != "" {
+		w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
+		w.Header().Set("Vary", "Origin")
+	}
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
+	w.Header().Set("Access-Control-Allow-Credentials", "true")
+	if r.Method == "OPTIONS" {
+		w.WriteHeader(204)
+		return true
+	}
+	return false
+}
+
 func cors(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		origin := r.Header.Get("Origin")
-		allowedOrigin := corsOrigin
-		if allowedOrigin == "" && origin != "" {
-			allowedOrigin = origin
-		}
-		if allowedOrigin != "" {
-			w.Header().Set("Access-Control-Allow-Origin", allowedOrigin)
-			w.Header().Set("Vary", "Origin")
-		}
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
-		if r.Method == "OPTIONS" {
-			w.WriteHeader(204)
+		if addCORSHeaders(w, r) {
 			return
 		}
 		next(w, r)
 	}
+}
+
+func corsHandler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if addCORSHeaders(w, r) {
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func logRequest(next http.HandlerFunc) http.HandlerFunc {

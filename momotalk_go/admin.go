@@ -167,7 +167,7 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 	sessions := hub.sessions[targetID]
 	hub.mu.RUnlock()
 	for _, s := range sessions {
-		hub.gracefulKick(s)
+		s.Disconnect("banned")
 	}
 
 	if isPermanent {
