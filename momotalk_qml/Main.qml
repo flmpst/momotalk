@@ -390,6 +390,7 @@ Window {
                             "read": false,
                             "reply": msgReply,
                             "mentions": msgMentions,
+                            "senderId": payload.senderId || "",
                             "senderName": senderName
                         });
                     }
@@ -447,6 +448,7 @@ Window {
                 } else if (eventType === "friend_accepted") {
                     console.log("👤 [Socket] 好友请求被接受:", payload);
                     func.loadContacts();
+                    func.loadConversations();
                 } else if (eventType === "message_revoked") {
                     console.log("↩️ [WS] 消息被撤回:", payload.msgId);
                     var revokedName = payload.senderName || "某人";
@@ -1235,6 +1237,13 @@ Window {
             id: adminPanelDialog
             window: window
             func: func
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+        }
+
+        // --- 弹窗：用户卡片 ---
+        UserCard {
+            id: userCard
             x: (parent.width - width) / 2
             y: (parent.height - height) / 2
         }

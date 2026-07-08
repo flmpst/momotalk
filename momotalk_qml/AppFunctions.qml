@@ -178,7 +178,9 @@ Item {
             "edited": false,
             "read": false,
             "reply": _replyTo,
-            "mentions": null
+            "mentions": null,
+            "senderId": myUserId,
+            "senderName": myUserName || ""
         });
 
         _replyTo = null;
@@ -416,6 +418,7 @@ Item {
             if (xhr.readyState === XMLHttpRequest.DONE) {
                 if (xhr.status === 200) {
                     loadContacts();
+                    loadConversations();
                     if (callback) callback({ success: true });
                 } else {
                     if (callback) callback({ error: "接受失败" });
@@ -556,6 +559,7 @@ Item {
                 "read": false,
                 "reply": replyData,
                 "mentions": mentionsData,
+                "senderId": msg.senderId || "",
                 "senderName": msg.senderName || ""
             });
         });
@@ -619,6 +623,7 @@ Item {
                                     "read": false,
                                     "reply": replyData,
                                     "mentions": mentionsData,
+                                    "senderId": msg.senderId || "",
                                     "senderName": msg.senderName || ""
                                 });
                             });
@@ -650,6 +655,7 @@ Item {
                                     "read": false,
                                     "reply": replyData,
                                     "mentions": mentionsData,
+                                    "senderId": msg.senderId || "",
                                     "senderName": msg.senderName || ""
                                 });
                             });

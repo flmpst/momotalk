@@ -515,12 +515,21 @@ Page {
             Column {
                 visible: !model.isMe; Layout.alignment: Qt.AlignTop
                 spacing: 2
-                Rectangle {
-                    width: 40; height: 40; radius: 20
-                    color: window.textSecondaryColor
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    Text { text: (model.senderName || chatPage.chatName)[0] || "?"; anchors.centerIn: parent; color: window.surfaceColor; font.bold: true }
+            Rectangle {
+                width: 40; height: 40; radius: 20
+                color: window.textSecondaryColor
+                anchors.horizontalCenter: parent.horizontalCenter
+                Text { text: (model.senderName || chatPage.chatName)[0] || "?"; anchors.centerIn: parent; color: window.surfaceColor; font.bold: true }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        var uid = model.senderId || "";
+                        if (uid !== "" && uid !== window.myUserId)
+                            userCard.open(uid);
+                    }
                 }
+            }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: model.senderName || ""
