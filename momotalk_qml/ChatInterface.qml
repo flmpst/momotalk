@@ -15,6 +15,10 @@ Page {
     property var pendingFiles: []
     property string pendingVideo: ""
     property string _editingMsgId: ""
+    property var _groupMembers: []
+    property var _filteredMembers: []
+    property bool _showMentionPopup: false
+    property int _mentionCursorPos: -1
     signal sendMessage(string text)
     signal openGroupManage()
     signal forwardMessage(string text)
@@ -399,7 +403,23 @@ Page {
             fileUploader.upload(entry.video, window.serverUrl, window.myToken)
     }
 
+    function _loadGroupMembers() {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", window.serverUrl + "/api/groups/" + chatId + "/members");
+        xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
+                try {
+                    var resp = JSON.parse(xhr.responseText);
+                    chatPage._groupMembers = (resp.success ? resp.data || [] : resp) || [];
+                } catch(e) {}
+            }
+        };
+        xhr.send();
+    }
+
     function doSend() {
+        chatPage._showMentionPopup = false
         var text = inputField.text.trim()
         if (text === "" && pendingImages.length === 0 && pendingVideo === "" && pendingFiles.length === 0) return
 
@@ -945,6 +965,41 @@ Page {
             }
         }
         Rectangle {
+            visible: chatPage._showMentionPopup
+            height: Math.min(chatPage._filteredMembers.length * 40, 160)
+            Layout.fillWidth: true
+            color: window.surfaceColor
+            border.color: window.dividerColor
+            ListView {
+                anchors.fill: parent
+                model: chatPage._filteredMembers
+                clip: true
+                delegate: Rectangle {
+                    width: parent.width; height: 40
+                    color: mouseArea.containsMouse ? window.surfaceVariantColor : "transparent"
+                    Text {
+                        anchors.left: parent.left; anchors.leftMargin: 15
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "@" + modelData.userName
+                        color: window.primaryColor; font.pixelSize: 13; font.bold: true
+                    }
+                    MouseArea {
+                        id: mouseArea; anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            var text = inputField.text;
+                            var before = text.substring(0, chatPage._mentionCursorPos);
+                            var after = text.substring(inputField.cursorPosition);
+                            inputField.text = before + "@" + modelData.userName + " " + after;
+                            inputField.cursorPosition = before.length + modelData.userName.length + 2;
+                            chatPage._showMentionPopup = false;
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
             id: footerBar; height: 60; color: window.surfaceColor
             Layout.fillWidth: true
             Rectangle { width: parent.width; height: 1; color: window.dividerColor; anchors.top: parent.top }
@@ -977,6 +1032,28 @@ Page {
                                 event: "typing",
                                 data: { targetId: window.currentChatId }
                             }))
+                        }
+                        if (chatPage.chatType === "GROUP") {
+                            var cursorPos = inputField.cursorPosition;
+                            var beforeCursor = inputField.text.substring(0, cursorPos);
+                            var atIndex = beforeCursor.lastIndexOf("@");
+                            if (atIndex >= 0 && (atIndex === 0 || beforeCursor[atIndex - 1] === " ")) {
+                                var query = beforeCursor.substring(atIndex + 1);
+                                if (query.indexOf(" ") === -1) {
+                                    if (chatPage._groupMembers.length === 0) chatPage._loadGroupMembers();
+                                    var filtered = [];
+                                    for (var i = 0; i < chatPage._groupMembers.length; i++) {
+                                        if (chatPage._groupMembers[i].userName.toLowerCase().startsWith(query.toLowerCase())) {
+                                            filtered.push(chatPage._groupMembers[i]);
+                                        }
+                                    }
+                                    chatPage._filteredMembers = filtered;
+                                    chatPage._mentionCursorPos = atIndex;
+                                    chatPage._showMentionPopup = filtered.length > 0;
+                                    return;
+                                }
+                            }
+                            chatPage._showMentionPopup = false;
                         }
                     }
                 }
