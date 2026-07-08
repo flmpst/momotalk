@@ -66,7 +66,7 @@ class ChatPageState extends State<ChatPage> {
   final ScrollController _scrollController = ScrollController();
   final _picker = ImagePicker();
   final List<String> _pendingImages = [];
-  final List<String> _pendingFiles = [];
+  final List<PlatformFile> _pendingFiles = [];
   String _pendingVideo = '';
   Timer? _typingTimer;
   bool _showScrollDown = false;
@@ -475,17 +475,33 @@ class ChatPageState extends State<ChatPage> {
     final uploadedMimes = <String>[];
     final uploadedNames = <String>[];
 
-    Future<void> _doUpload(String path) async {
+    Future<void> _doUpload(dynamic source) async {
       try {
         var request = http.MultipartRequest(
             'POST', Uri.parse('${widget.serverUrl}/api/upload'));
         request.headers['Authorization'] = 'Bearer ${widget.token}';
+        String name;
         if (kIsWeb) {
-          final resp = await http.get(Uri.parse(path));
-          final name = path.split('/').last;
-          request.files.add(http.MultipartFile.fromBytes('file', resp.bodyBytes, filename: name));
+          if (source is PlatformFile) {
+            name = source.name;
+            request.files.add(http.MultipartFile.fromBytes('file', source.bytes!, filename: name));
+          } else if (source is XFile) {
+            final resp = await http.get(Uri.parse(source.path));
+            name = source.path.split('/').last;
+            request.files.add(http.MultipartFile.fromBytes('file', resp.bodyBytes, filename: name));
+          } else {
+            final resp = await http.get(Uri.parse(source as String));
+            name = source.split('/').last;
+            request.files.add(http.MultipartFile.fromBytes('file', resp.bodyBytes, filename: name));
+          }
         } else {
-          request.files.add(await http.MultipartFile.fromPath('file', path));
+          if (source is PlatformFile) {
+            name = source.name;
+            request.files.add(await http.MultipartFile.fromPath('file', source.path!));
+          } else {
+            name = (source as String).split('/').last;
+            request.files.add(await http.MultipartFile.fromPath('file', source));
+          }
         }
         final response = await request.send();
         if (response.statusCode == 200) {
@@ -494,7 +510,7 @@ class ChatPageState extends State<ChatPage> {
           if (data != null && data['url'] != null) {
             uploadedUrls.add(data['url']);
             uploadedMimes.add(data['mime'] ?? '');
-            uploadedNames.add(data['name'] ?? path.split('/').last);
+            uploadedNames.add(data['name'] ?? name);
           }
         }
       } catch (e) {
@@ -504,7 +520,7 @@ class ChatPageState extends State<ChatPage> {
 
     for (final path in _pendingImages) await _doUpload(path);
     if (_pendingVideo.isNotEmpty) await _doUpload(_pendingVideo);
-    for (final path in _pendingFiles) await _doUpload(path);
+    for (final file in _pendingFiles) await _doUpload(file);
 
     // Build message content
     String content = text;
@@ -603,8 +619,8 @@ class ChatPageState extends State<ChatPage> {
               onTap: () async {
                 Navigator.pop(context);
                 final result = await FilePicker.platform.pickFiles();
-                if (result != null && result.files.single.path != null) {
-                  _pendingFiles.add(result.files.single.path!);
+                if (result != null && result.files.isNotEmpty) {
+                  _pendingFiles.add(result.files.single);
                   setState(() {});
                 }
               },
