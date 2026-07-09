@@ -64,7 +64,7 @@ Page {
             visible: msgContextMenu.isMe
             text: "撤回"
             onTriggered: {
-                var xhr = new XMLHttpRequest();
+                var xhr = window.createXHR();
                 xhr.open("POST", window.serverUrl + "/api/messages/" + msgContextMenu.msgId + "/revoke");
                 xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
                 xhr.send();
@@ -74,7 +74,7 @@ Page {
             visible: msgContextMenu.msgId !== ""
             text: "删除"
             onTriggered: {
-                var xhr = new XMLHttpRequest();
+                var xhr = window.createXHR();
                 xhr.open("DELETE", window.serverUrl + "/api/messages/" + msgContextMenu.msgId);
                 xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
                 xhr.send();
@@ -129,7 +129,7 @@ Page {
                         anchors.fill: parent
                         onClicked: {
                             var convId = model.convId || model.id;
-                            var xhr = new XMLHttpRequest();
+                            var xhr = window.createXHR();
                             xhr.open("POST", window.serverUrl + "/api/messages");
                             xhr.setRequestHeader("Content-Type", "application/json");
                             xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -248,7 +248,7 @@ Page {
             visible: fileContextMenu.isMe
             text: "撤回"
             onTriggered: {
-                var xhr = new XMLHttpRequest();
+                var xhr = window.createXHR();
                 xhr.open("POST", window.serverUrl + "/api/messages/" + fileContextMenu.msgId + "/revoke");
                 xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
                 xhr.send();
@@ -258,7 +258,7 @@ Page {
             visible: fileContextMenu.msgId !== ""
             text: "删除"
             onTriggered: {
-                var xhr = new XMLHttpRequest();
+                var xhr = window.createXHR();
                 xhr.open("DELETE", window.serverUrl + "/api/messages/" + fileContextMenu.msgId);
                 xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
                 xhr.send();
@@ -306,7 +306,7 @@ Page {
         var fileName = filePath.split("/").pop() || "file"
 
         // 直接把路径发给服务器，服务器端读取文件
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("POST", window.serverUrl + "/api/upload")
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.setRequestHeader("Content-Type", "application/json")
@@ -404,7 +404,7 @@ Page {
     }
 
     function _loadGroupMembers() {
-        var xhr = new XMLHttpRequest();
+        var xhr = window.createXHR();
         xhr.open("GET", window.serverUrl + "/api/groups/" + chatId + "/members");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -425,7 +425,7 @@ Page {
 
         // 编辑模式
         if (chatPage._editingMsgId !== "") {
-            var xhr = new XMLHttpRequest();
+            var xhr = window.createXHR();
             xhr.open("POST", window.serverUrl + "/api/messages/" + chatPage._editingMsgId + "/edit");
             xhr.setRequestHeader("Content-Type", "application/json");
             xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);

@@ -79,6 +79,12 @@ Window {
         id: desktopNotification
     }
 
+    function createXHR() {
+        var xhr = new XMLHttpRequest();
+        xhr.timeout = 15000;
+        return xhr;
+    }
+
     function _previewContent(text) {
         var clean = text.replace(/[\r\n]+/g, " ");
         return clean.length > 80 ? clean.substring(0, 80) + "…" : clean;
@@ -207,7 +213,7 @@ Window {
 
     function checkAutoLogin() {
         console.log("🔍 检查 token 有效性...");
-        var xhr = new XMLHttpRequest();
+        var xhr = func.createXHR();
         xhr.open("GET", window.serverUrl + "/api/auth/me");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -1317,7 +1323,7 @@ Window {
         }
 
         onChangeMemberRole: (targetUserId, newRole) => {
-            var xhr = new XMLHttpRequest();
+            var xhr = func.createXHR();
             xhr.open("PUT", window.serverUrl + "/api/groups/" + window.currentChatId + "/role");
             xhr.setRequestHeader("Content-Type", "application/json");
             xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);

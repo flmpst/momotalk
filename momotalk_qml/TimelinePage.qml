@@ -18,7 +18,7 @@ Rectangle {
         console.log("📥 [Timeline] loadPosts called, token:", window.myToken ? "已设置" : "未设置", "channel:", currentChannel)
         var url = window.serverUrl + "/api/timeline?channel=" + currentChannel
         console.log("📡 [Timeline] 请求URL:", url)
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("GET", url)
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.onreadystatechange = function() {
@@ -44,7 +44,7 @@ Rectangle {
     }
 
     function toggleLike(postId) {
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("POST", window.serverUrl + "/api/posts/" + postId + "/like")
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.onreadystatechange = function() {
@@ -54,7 +54,7 @@ Rectangle {
     }
 
     function deletePost(postId) {
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("DELETE", window.serverUrl + "/api/posts/" + postId)
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.onreadystatechange = function() {
@@ -64,7 +64,7 @@ Rectangle {
     }
 
     function loadComments(postId) {
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("GET", window.serverUrl + "/api/posts/" + postId + "/comments")
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.onreadystatechange = function() {
@@ -88,7 +88,7 @@ Rectangle {
     }
 
     function addComment(postId, content) {
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("POST", window.serverUrl + "/api/posts/" + postId + "/comments")
         xhr.setRequestHeader("Content-Type", "application/json")
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
@@ -102,7 +102,7 @@ Rectangle {
     }
 
     function loadFollowing() {
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("GET", window.serverUrl + "/api/following")
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.onreadystatechange = function() {
@@ -119,7 +119,7 @@ Rectangle {
     }
 
     function createPost(content, channel, images, video) {
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("POST", window.serverUrl + "/api/posts")
         xhr.setRequestHeader("Content-Type", "application/json")
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)

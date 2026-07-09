@@ -16,7 +16,7 @@ Rectangle {
     signal back()
 
     function loadUserInfo() {
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("GET", serverUrl + "/api/users/" + userId)
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.onreadystatechange = function() {
@@ -34,7 +34,7 @@ Rectangle {
     }
 
     function loadUserPosts() {
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open("GET", serverUrl + "/api/timeline?channel=USER:" + userId)
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.onreadystatechange = function() {
@@ -55,7 +55,7 @@ Rectangle {
         var url = isFollowing
             ? serverUrl + "/api/follow/" + userId
             : serverUrl + "/api/follow"
-        var xhr = new XMLHttpRequest()
+        var xhr = window.createXHR()
         xhr.open(method, url)
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken)
         xhr.setRequestHeader("Content-Type", "application/json")

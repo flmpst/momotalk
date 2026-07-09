@@ -24,6 +24,12 @@ Item {
     // 本地消息存储 (内存中)
     property var localMessages: {}
 
+    function createXHR() {
+        var xhr = createXHR();
+        xhr.timeout = 15000;
+        return xhr;
+    }
+
     // 解包后端响应，返回 data 字段（后端返回 {success, data} 格式）
     function unwrapResponse(responseText) {
         try {
@@ -213,7 +219,7 @@ Item {
 
     function httpSend(text, msgIndex, attempt) {
         var maxRetries = 3;
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         var done = false;
         xhr.open("POST", window.serverUrl + "/api/messages");
         xhr.setRequestHeader("Content-Type", "application/json");
@@ -261,7 +267,7 @@ Item {
 
     // 登录 (新 API: /api/auth/login)
     function login(name, password, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("POST", window.serverUrl + "/api/auth/login");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.onreadystatechange = function() {
@@ -294,7 +300,7 @@ Item {
 
     // 注册 (新 API: /api/auth/register)
     function register(name, password, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("POST", window.serverUrl + "/api/auth/register");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.onreadystatechange = function() {
@@ -327,7 +333,7 @@ Item {
 
     // 加载会话列表 (新 API: /api/conversations)
     function loadConversations() {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("GET", window.serverUrl + "/api/conversations");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -369,7 +375,7 @@ Item {
     // 发送好友请求 (新 API: /api/friends/request)
     function sendFriendRequest(friendCode, callback) {
         console.log("🔍 [好友请求] 发送, friendCode:", friendCode);
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("POST", window.serverUrl + "/api/friends/request");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -392,7 +398,7 @@ Item {
 
     // 获取待处理的好友请求
     function loadFriendRequests(callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("GET", window.serverUrl + "/api/friends/requests");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -410,8 +416,8 @@ Item {
 
     // 接受好友请求
     function acceptFriendRequest(requestId, callback) {
-        var xhr = new XMLHttpRequest();
-        xhr.open("POST", window.serverUrl + "/api/friends/accept");
+        var xhr = createXHR();
+        xhr.open("POST", window.serverUrl + "/api/messages");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -430,7 +436,7 @@ Item {
 
     // 拒绝好友请求
     function rejectFriendRequest(requestId, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("POST", window.serverUrl + "/api/friends/reject");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -450,7 +456,7 @@ Item {
     // AppFunctions.qml 内部
     function loadFriends() {
         console.log("👥 [好友列表] 开始加载...");
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("GET", window.serverUrl + "/api/friends/list");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -549,7 +555,7 @@ Item {
             if (oldestId) url += "&lastId=" + oldestId;
         }
         console.log("🌐 [服务器历史] 请求URL:", url);
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("GET", url);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -651,7 +657,7 @@ Item {
 
     // 切换置顶状态
     function togglePin(convId, pinned) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("PATCH", window.serverUrl + "/api/conversations/" + convId);
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -665,7 +671,7 @@ Item {
 
     // 切换静音状态
     function toggleMute(convId, muted) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("PATCH", window.serverUrl + "/api/conversations/" + convId);
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -684,19 +690,19 @@ Item {
             return;
         }
         var q = encodeURIComponent(query.trim());
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("GET", window.serverUrl + "/api/search?type=USER&q=" + q);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE && xhr.status === 200) {
                 var result = { users: unwrapResponse(xhr.responseText) || [], groups: [], messages: [] };
-                var xhr2 = new XMLHttpRequest();
+                var xhr2 = createXHR();
                 xhr2.open("GET", window.serverUrl + "/api/search?type=GROUP&q=" + q);
                 xhr2.setRequestHeader("Authorization", "Bearer " + window.myToken);
                 xhr2.onreadystatechange = function() {
                     if (xhr2.readyState === XMLHttpRequest.DONE && xhr2.status === 200) {
                         result.groups = unwrapResponse(xhr2.responseText) || [];
-                        var xhr3 = new XMLHttpRequest();
+                        var xhr3 = createXHR();
                         xhr3.open("GET", window.serverUrl + "/api/search?type=MESSAGE&q=" + q);
                         xhr3.setRequestHeader("Authorization", "Bearer " + window.myToken);
                         xhr3.onreadystatechange = function() {
@@ -716,7 +722,7 @@ Item {
 
     // 标记会话已读
     function markAsRead(conversationId) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("PATCH", window.serverUrl + "/api/conversations/" + conversationId);
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -731,7 +737,7 @@ Item {
 
     // 创建群组 (新 API: /api/groups/create)
     function createGroup(name, memberIds, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("POST", window.serverUrl + "/api/groups/create");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -760,7 +766,7 @@ Item {
 
     // 加入群组 (新 API: /api/groups/join)
     function joinGroup(groupId, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("POST", window.serverUrl + "/api/groups/join");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -780,7 +786,7 @@ Item {
     // 搜索并加入群组 (通过群邀请码)
     function searchAndJoinGroup(groupCode, callback) {
         console.log("🔍 [加入群组] 开始搜索, groupCode:", groupCode);
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("POST", window.serverUrl + "/api/groups/join");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -810,7 +816,7 @@ Item {
 
     // 退出群组 (新 API: /api/groups/leave)
     function leaveGroup(groupId, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("POST", window.serverUrl + "/api/groups/leave");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -838,7 +844,7 @@ Item {
 
     // 解散群组
     function destroyGroup(groupId, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("DELETE", window.serverUrl + "/api/groups/" + groupId);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -865,7 +871,7 @@ Item {
 
     // 踢人 (新 API: /api/groups/kick)
     function kickFromGroup(groupId, targetUserId, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("POST", window.serverUrl + "/api/groups/kick");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -889,7 +895,7 @@ Item {
 
     // 获取群成员列表 (新 API: /api/groups/:groupId/members)
     function getGroupMembers(groupId, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("GET", window.serverUrl + "/api/groups/" + groupId + "/members");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -927,7 +933,7 @@ Item {
 
     // 获取群组详细信息 (新 API: /api/groups/:groupId)
     function getGroupInfo(groupId, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("GET", window.serverUrl + "/api/groups/" + groupId);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -954,7 +960,7 @@ Item {
 
     // 更新群公告 (新 API: PATCH /api/groups/:groupId/announcement)
     function updateGroupAnnouncement(groupId, announcement, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("PATCH", window.serverUrl + "/api/groups/" + groupId + "/announcement");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -982,7 +988,7 @@ Item {
     // 更新用户资料 (PATCH /api/auth/profile)
     // AppFunctions.qml
     function updateProfile(data, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = createXHR();
         xhr.open("PATCH", window.serverUrl + "/api/auth/profile");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);

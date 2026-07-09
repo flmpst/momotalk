@@ -20,7 +20,7 @@ Dialog {
 
     function loadSessions() {
         loading = true;
-        var xhr = new XMLHttpRequest();
+        var xhr = window.createXHR();
         xhr.open("GET", window.serverUrl + "/api/sessions");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -36,7 +36,7 @@ Dialog {
     }
 
     function kickSession(sessionId) {
-        var xhr = new XMLHttpRequest();
+        var xhr = window.createXHR();
         xhr.open("DELETE", window.serverUrl + "/api/sessions/" + sessionId);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {

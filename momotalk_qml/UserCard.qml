@@ -28,7 +28,7 @@ Dialog {
     }
 
     function _load() {
-        var xhr = new XMLHttpRequest();
+        var xhr = window.createXHR();
         xhr.open("GET", window.serverUrl + "/api/users/" + _userId);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -50,7 +50,7 @@ Dialog {
         var url = _isFollowing
             ? window.serverUrl + "/api/follow/" + _userId
             : window.serverUrl + "/api/follow";
-        var xhr = new XMLHttpRequest();
+        var xhr = window.createXHR();
         xhr.open(method, url);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.setRequestHeader("Content-Type", "application/json");

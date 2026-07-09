@@ -94,7 +94,7 @@ Rectangle {
                 enabled = false;
                 loginBtn.text = "正在登录...";
 
-                var xhr = new XMLHttpRequest();
+                var xhr = window.createXHR();
                 xhr.open("POST", host + "/api/auth/login"); // 新 API 端点
                 xhr.setRequestHeader("Content-Type", "application/json");
                 xhr.timeout = 5000;

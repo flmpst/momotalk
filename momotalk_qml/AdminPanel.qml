@@ -24,7 +24,7 @@ Dialog {
     }
 
     function apiGet(path, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = window.createXHR();
         xhr.open("GET", window.serverUrl + path);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
@@ -41,7 +41,7 @@ Dialog {
     }
 
     function apiPut(path, body, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = window.createXHR();
         xhr.open("PUT", window.serverUrl + path);
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
@@ -54,7 +54,7 @@ Dialog {
     }
 
     function apiDelete(path, callback) {
-        var xhr = new XMLHttpRequest();
+        var xhr = window.createXHR();
         xhr.open("DELETE", window.serverUrl + path);
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {
