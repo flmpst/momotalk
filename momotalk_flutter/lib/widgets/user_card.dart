@@ -74,6 +74,7 @@ class _UserCardBodyState extends State<_UserCardBody> {
   Map<String, dynamic>? _user;
   bool _loading = true;
   bool _isFollowing = false;
+  bool _isFriend = false;
 
   @override
   void initState() {
@@ -94,6 +95,7 @@ class _UserCardBodyState extends State<_UserCardBody> {
         if (data is Map<String, dynamic>) {
           _user = data;
           _isFollowing = data['isFollowing'] == true;
+          _isFriend = data['isFriend'] == true;
         }
       }
     } catch (e) {
@@ -108,6 +110,32 @@ class _UserCardBodyState extends State<_UserCardBody> {
         ? await svc.unfollow(widget.userId)
         : await svc.follow(widget.userId);
     if (ok && mounted) setState(() => _isFollowing = !_isFollowing);
+  }
+
+  Future<void> _sendFriendRequest() async {
+    final fc = _user?['friendCode'] as String?;
+    if (fc == null || fc.isEmpty) return;
+    try {
+      final response = await http.post(
+        Uri.parse('${widget.serverUrl}/api/friends/request'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ${widget.token}',
+        },
+        body: jsonEncode({'friendCode': fc}),
+      );
+      if (!mounted) return;
+      if (response.statusCode == 200) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('好友请求已发送')));
+      } else {
+        final resp = jsonDecode(response.body) as Map? ?? {};
+        final err = resp['error'];
+        final msg = err is Map ? err['message'] ?? '发送失败' : '发送失败';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('网络错误: $e')));
+    }
   }
 
   bool get _isSelf => widget.userId == widget.currentUserId;
@@ -220,19 +248,34 @@ class _UserCardBodyState extends State<_UserCardBody> {
           Wrap(
             spacing: 8,
             children: [
-              SizedBox(
-                height: 36,
-                child: ElevatedButton.icon(
-                  onPressed: () => widget.onSendMessage?.call(widget.userId),
-                  icon: const Icon(Icons.message, size: 16),
-                  label: const Text('发消息'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary(context),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              if (_isFriend)
+                SizedBox(
+                  height: 36,
+                  child: ElevatedButton.icon(
+                    onPressed: () => widget.onSendMessage?.call(widget.userId),
+                    icon: const Icon(Icons.message, size: 16),
+                    label: const Text('发消息'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary(context),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    ),
+                  ),
+                )
+              else
+                SizedBox(
+                  height: 36,
+                  child: ElevatedButton.icon(
+                    onPressed: _sendFriendRequest,
+                    icon: const Icon(Icons.person_add, size: 16),
+                    label: const Text('加好友'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary(context),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    ),
                   ),
                 ),
-              ),
               SizedBox(
                 height: 36,
                 child: OutlinedButton.icon(

@@ -35,7 +35,7 @@ class _PostEditorState extends State<PostEditor> {
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          '发布到${_channel == "PUBLIC" ? "公共频道" : "频道"}',
+          '发布到${_channel == "PUBLIC" ? "公共频道" : _channel == "FRIENDS" ? "好友频道" : "频道"}',
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         actions: [
@@ -65,7 +65,7 @@ class _PostEditorState extends State<PostEditor> {
               children: [
                 _buildChannelChip('PUBLIC', '公共频道'),
                 const SizedBox(width: 8),
-                _buildChannelChip('friends', '好友频道'),
+                _buildChannelChip('FRIENDS', '好友频道'),
               ],
             ),
             const SizedBox(height: 16),

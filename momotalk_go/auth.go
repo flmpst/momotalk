@@ -244,11 +244,13 @@ func handleGetUser(w http.ResponseWriter, r *http.Request) {
 	}
 	var isFollowing bool
 	db.QueryRow("SELECT COUNT(*) FROM follows WHERE follower_id=? AND following_id=?", userID, id).Scan(&isFollowing)
+	var isFriend bool
+	db.QueryRow("SELECT COUNT(*) FROM contacts WHERE owner_id=? AND friend_id=?", userID, id).Scan(&isFriend)
 	jsonResponse(w, 200, map[string]interface{}{
 		"id": user.ID, "name": user.Name, "avatar": user.Avatar, "bio": user.Bio,
 		"friendCode": user.FriendCode, "role": user.Role, "banned": user.Banned,
 		"bannedUntil": nullStr(user.BannedUntil), "lastSeen": nullStr(user.LastSeen),
-		"createdAt": user.CreatedAt, "isFollowing": isFollowing, "online": hub.userHasSession(id),
+		"createdAt": user.CreatedAt, "isFollowing": isFollowing, "isFriend": isFriend, "online": hub.userHasSession(id),
 	})
 }
 

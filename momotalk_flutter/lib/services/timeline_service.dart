@@ -47,6 +47,15 @@ class TimelineService {
     return [];
   }
 
+  Future<bool> repost(String postId) async {
+    final response = await http.post(
+      Uri.parse('$serverUrl/api/posts'),
+      headers: _headers,
+      body: jsonEncode({'content': '', 'replyToPostId': postId}),
+    );
+    return response.statusCode == 200;
+  }
+
   Future<Post?> createPost({
     required String content,
     List<String> images = const [],
@@ -128,6 +137,18 @@ class TimelineService {
       headers: _headers,
     );
     return response.statusCode == 200;
+  }
+
+  Future<List<Post>> getUserPosts(String userId) async {
+    final response = await http.get(
+      Uri.parse('$serverUrl/api/users/$userId/posts'),
+      headers: _headers,
+    );
+    if (response.statusCode == 200) {
+      final data = _unwrapResponse(response) as List;
+      return data.map((p) => Post.fromJson(p)).toList();
+    }
+    return [];
   }
 
   Future<List<Map<String, dynamic>>> getFollowing() async {

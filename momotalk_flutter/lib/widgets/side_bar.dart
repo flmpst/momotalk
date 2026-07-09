@@ -8,6 +8,7 @@ class SideBar extends StatelessWidget {
   final String myAvatar;
   final String myBio;
   final String myRole;
+  final String serverUrl;
   final int currentPage;
   final Function(int)? onPageChanged;
   final VoidCallback? onLogout;
@@ -22,6 +23,7 @@ class SideBar extends StatelessWidget {
     this.myAvatar = '',
     this.myBio = '',
     this.myRole = 'user',
+    required this.serverUrl,
     this.currentPage = 0,
     this.onPageChanged,
     this.onLogout,
@@ -55,16 +57,34 @@ class SideBar extends StatelessWidget {
                       width: 3,
                     ),
                   ),
-                  child: Center(
-                    child: Text(
-                      myUserName.isNotEmpty ? myUserName[0].toUpperCase() : '?',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: myAvatar.isNotEmpty
+                      ? Image.network(
+                          myAvatar.startsWith('http') ? myAvatar : '$serverUrl$myAvatar',
+                          width: 70,
+                          height: 70,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Center(
+                            child: Text(
+                              myUserName.isNotEmpty ? myUserName[0].toUpperCase() : '?',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        )
+                      : Center(
+                          child: Text(
+                            myUserName.isNotEmpty ? myUserName[0].toUpperCase() : '?',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                 ),
                 const SizedBox(height: 12),
                 // 用户名

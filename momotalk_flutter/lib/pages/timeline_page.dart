@@ -49,7 +49,7 @@ class TimelinePage extends StatefulWidget {
 class TimelinePageState extends State<TimelinePage> {
   List<Post> _posts = [];
   List<Map<String, dynamic>> _following = [];
-  String _currentChannel = 'PUBLIC';
+  String _currentChannel = '';
   bool _loading = false;
   String? _expandedPostId;
 
@@ -195,6 +195,11 @@ class TimelinePageState extends State<TimelinePage> {
                                   currentUserId: widget.currentUserId,
                                   onLike: (_) => _toggleLike(post.id),
                                   onDelete: _deletePost,
+                                  onRepost: (_) async {
+                                    await widget.service.repost(post.id);
+                                    await _loadPosts();
+                                    if (mounted) setState(() {});
+                                  },
                                   onUserTap: (userId) {
                                     Navigator.push(
                                       context,

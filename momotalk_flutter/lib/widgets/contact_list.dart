@@ -8,6 +8,7 @@ class ContactList extends StatefulWidget {
   final String currentId;
   final bool isMobile;
   final int themeMode;
+  final String serverUrl;
   final Function(String, String, Map<String, dynamic>)? onUserSelected;
   final VoidCallback? onAddContact;
   final VoidCallback? onFriendRequests;
@@ -27,6 +28,7 @@ class ContactList extends StatefulWidget {
     this.currentId = "",
     this.isMobile = false,
     this.themeMode = 0,
+    required this.serverUrl,
     this.onUserSelected,
     this.onAddContact,
     this.onFriendRequests,
@@ -276,14 +278,28 @@ class _ContactListState extends State<ContactList> {
                                   : AppColors.surfaceVariant(context),
                               shape: BoxShape.circle,
                             ),
-                            child: Center(
-                              child: Text(
-                                isGroup ? '👥' : ((contact['name'] ?? '?')[0]),
-                                style: TextStyle(
-                                  fontSize: isGroup ? 20 : 18,
-                                ),
-                              ),
-                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: (contact['avatar'] != null && (contact['avatar'] as String).isNotEmpty)
+                                ? Image.network(
+                                    (contact['avatar'] as String).startsWith('http')
+                                        ? contact['avatar']
+                                        : '${widget.serverUrl}${contact['avatar']}',
+                                    width: 45,
+                                    height: 45,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Center(
+                                      child: Text(
+                                        isGroup ? '👥' : ((contact['name'] ?? '?')[0]),
+                                        style: TextStyle(fontSize: isGroup ? 20 : 18),
+                                      ),
+                                    ),
+                                  )
+                                : Center(
+                                    child: Text(
+                                      isGroup ? '👥' : ((contact['name'] ?? '?')[0]),
+                                      style: TextStyle(fontSize: isGroup ? 20 : 18),
+                                    ),
+                                  ),
                           ),
                           if (!isGroup)
                             Positioned(

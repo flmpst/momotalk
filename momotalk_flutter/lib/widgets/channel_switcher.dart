@@ -21,15 +21,19 @@ class ChannelSwitcher extends StatelessWidget {
       child: ListView(
         scrollDirection: Axis.horizontal,
         children: [
-          // "All" channel
-          _buildChannelItem(context, 'PUBLIC', '全部', null),
+          _buildChannelItem(context, '', '全部', null),
           const SizedBox(width: 8),
-          // User channels
+          _buildChannelItem(context, 'FRIENDS', '好友', null),
+          const SizedBox(width: 8),
+          _buildChannelItem(context, 'FOLLOWING', '关注', null),
+          const SizedBox(width: 8),
+          _buildChannelItem(context, 'MY_POSTS', '自己', null),
+          const SizedBox(width: 8),
           ...channels.map((ch) => Padding(
             padding: const EdgeInsets.only(right: 8),
             child: _buildChannelItem(
               context,
-              ch['userId'] ?? '',
+              'USER:${ch['userId'] ?? ''}',
               ch['userName'] ?? '',
               ch['avatar'],
             ),

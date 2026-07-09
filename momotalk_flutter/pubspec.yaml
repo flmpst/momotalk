@@ -25,6 +25,8 @@ dependencies:
   system_tray: ^2.0.3
 
   intl: any
+  image_cropper: ^12.2.1
+  image: ^4.1.4
 dev_dependencies:
   flutter_test:
     sdk: flutter

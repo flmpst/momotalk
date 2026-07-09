@@ -41,7 +41,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
   Future<void> _loadData() async {
     setState(() => _loading = true);
 
-    _posts = await widget.service.getTimeline(channel: widget.userId);
+    _posts = await widget.service.getUserPosts(widget.userId);
     final following = await widget.service.getFollowing();
     _isFollowing = following.any((f) => f['userId'] == widget.userId);
 
@@ -201,6 +201,10 @@ class _UserProfilePageState extends State<UserProfilePage> {
                           post: post,
                           serverUrl: widget.serverUrl,
                           currentUserId: widget.currentUserId,
+                          onRepost: (_) async {
+                            await widget.service.repost(post.id);
+                            await _loadData();
+                          },
                         )),
                     ],
                   ),

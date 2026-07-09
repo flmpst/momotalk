@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -65,6 +66,16 @@ func handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	if result == nil {
 		result = []User{}
+	}
+	// Auto-unban expired bans
+	for i, u := range result {
+		if u.Banned && u.BannedUntil != "" {
+			banned, _ := isBanned(u.ID)
+			result[i].Banned = banned
+			if !banned {
+				result[i].BannedUntil = ""
+			}
+		}
 	}
 	jsonResponse(w, 200, result)
 }
@@ -143,18 +154,12 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 	isPermanent := dur == ""
 	var until string
 	if !isPermanent {
-		switch strings.ToUpper(dur) {
-		case "1H", "1h":
-			until = time.Now().UTC().Add(1 * time.Hour).Format(time.RFC3339)
-		case "24H", "1D", "1d":
-			until = time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339)
-		case "7D", "7d", "1W", "1w":
-			until = time.Now().UTC().Add(7 * 24 * time.Hour).Format(time.RFC3339)
-		case "30D", "30d", "1M", "1m":
-			until = time.Now().UTC().Add(30 * 24 * time.Hour).Format(time.RFC3339)
-		default:
-			until = time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339)
+		d, err := parseDuration(dur)
+		if err != nil || d <= 0 {
+			jsonError(w, 400, "INVALID_DURATION", "invalid duration: "+dur)
+			return
 		}
+		until = time.Now().UTC().Add(d).Format(time.RFC3339)
 	}
 	_, err := db.Exec("UPDATE users SET banned=1, banned_until=?, token_version = COALESCE(token_version,0) + 1 WHERE id=?", until, targetID)
 	if err != nil {
@@ -211,4 +216,24 @@ func handleAdminSessionsKick(w http.ResponseWriter, r *http.Request) {
 	} else {
 		jsonError(w, 404, "SESSION_NOT_FOUND", "session not found")
 	}
+}
+
+func parseDuration(s string) (time.Duration, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0, nil
+	}
+	// Try Go's built-in parser (supports 300ms, 1.5h, 2h45m, etc.)
+	if d, err := time.ParseDuration(s); err == nil {
+		return d, nil
+	}
+	// Support "d" suffix for days (e.g., "3d")
+	if strings.HasSuffix(s, "d") {
+		n, err := strconv.Atoi(strings.TrimSuffix(s, "d"))
+		if err != nil {
+			return 0, err
+		}
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	return 0, nil
 }

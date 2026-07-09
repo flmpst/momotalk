@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_colors.dart';
+import '../widgets/crop_page.dart';
 import 'package:flutter/material.dart';
 
 class ProfileEditPage extends StatefulWidget {
@@ -56,8 +58,35 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Future<void> _uploadAvatar() async {
     final picker = ImagePicker();
-    final XFile? picked = await picker.pickImage(source: ImageSource.gallery, maxWidth: 512, maxHeight: 512);
+    final XFile? picked = await picker.pickImage(source: ImageSource.gallery);
     if (picked == null) return;
+
+    XFile file;
+    try {
+      final cropped = await ImageCropper().cropImage(
+        sourcePath: picked.path,
+        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: '裁剪头像',
+            toolbarColor: AppColors.primary(context),
+            toolbarWidgetColor: Colors.white,
+            statusBarColor: AppColors.primary(context),
+          ),
+          IOSUiSettings(title: '裁剪头像'),
+          WebUiSettings(context: context),
+        ],
+      );
+      if (cropped == null) return;
+      file = XFile(cropped.path);
+    } on MissingPluginException {
+      final result = await Navigator.push<XFile>(
+        context,
+        MaterialPageRoute(builder: (_) => CropPage(imagePath: picked.path)),
+      );
+      if (result == null) return;
+      file = result;
+    }
 
     setState(() => _isUploading = true);
     try {
@@ -67,10 +96,10 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
       );
       request.headers['Authorization'] = 'Bearer ${widget.token}';
       if (kIsWeb) {
-        final bytes = await picked.readAsBytes();
-        request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: picked.name));
+        final bytes = await file.readAsBytes();
+        request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: 'avatar.jpg'));
       } else {
-        request.files.add(await http.MultipartFile.fromPath('file', picked.path));
+        request.files.add(await http.MultipartFile.fromPath('file', file.path));
       }
       final streamed = await request.send();
       final response = await http.Response.fromStream(streamed);

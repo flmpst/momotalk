@@ -99,6 +99,7 @@ class UiMessage {
         'body': body,
         'senderId': serverMessage['senderId'] ?? '',
         'senderName': serverMessage['senderName'] ?? '',
+        'senderAvatar': serverMessage['senderAvatar'] ?? '',
         'isMe': serverMessage['isMe'] ?? false,
         'time': serverTime.isNotEmpty ? serverTime : serverCreated,
         'chatType': serverMessage['chatType'] ?? 'PRIVATE',
@@ -127,6 +128,7 @@ class UiMessage {
       'body': contentData['body'] ?? serverMessage['content'] ?? '',
       'senderId': serverMessage['senderId'] ?? '',
       'senderName': serverMessage['senderName'] ?? '',
+      'senderAvatar': serverMessage['senderAvatar'] ?? '',
       'isMe': serverMessage['isMe'] ?? false,
       'time': serverTime.isNotEmpty ? serverTime : serverCreated,
       'chatType': serverMessage['chatType'] ?? 'PRIVATE',
@@ -143,6 +145,7 @@ class UiMessage {
     required bool isMe,
     required String senderId,
     String? senderName,
+    String? senderAvatar,
     String? time,
     String chatType = 'PRIVATE',
     Map<String, dynamic>? reply,
@@ -160,6 +163,7 @@ class UiMessage {
       'body': body,
       'senderId': senderId,
       'senderName': senderName,
+      'senderAvatar': senderAvatar,
       'isMe': isMe,
       'time': time ?? DateTime.now().toIso8601String(),
       'chatType': chatType,
@@ -188,6 +192,9 @@ class UiMessage {
 
   /// 发送者名称
   String get senderName => raw['senderName'] ?? '';
+
+  /// 发送者头像URL
+  String get senderAvatar => raw['senderAvatar'] ?? '';
 
   /// 消息时间
   String get time => raw['time'] ?? '';
@@ -313,6 +320,7 @@ class UiMessage {
     bool? isMe,
     String? senderId,
     String? senderName,
+    String? senderAvatar,
     String? time,
     Map<String, dynamic>? reply,
     List<Map<String, dynamic>>? mentions,
@@ -331,6 +339,7 @@ class UiMessage {
     if (isMe != null) newMap['isMe'] = isMe;
     if (senderId != null) newMap['senderId'] = senderId;
     if (senderName != null) newMap['senderName'] = senderName;
+    if (senderAvatar != null) newMap['senderAvatar'] = senderAvatar;
     if (time != null) newMap['time'] = time;
     if (reply != null) newMap['reply'] = reply;
     if (mentions != null) newMap['mentions'] = mentions;

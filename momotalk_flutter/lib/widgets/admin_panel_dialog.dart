@@ -158,6 +158,75 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
     }
   }
 
+  void _showBanDialog(Map<String, dynamic> user, String uid) {
+    final durController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('封禁 ${user['name']}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: durController,
+              decoration: const InputDecoration(
+                hintText: '自定义时长 (如: 10m / 2h / 3d / 2h30m)',
+                border: OutlineInputBorder(),
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                isDense: true,
+              ),
+              style: const TextStyle(fontSize: 14),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _chip('1 小时', () { Navigator.pop(ctx); _banUser(uid, duration: '1h'); }),
+                _chip('6 小时', () { Navigator.pop(ctx); _banUser(uid, duration: '6h'); }),
+                _chip('12 小时', () { Navigator.pop(ctx); _banUser(uid, duration: '12h'); }),
+                _chip('1 天', () { Navigator.pop(ctx); _banUser(uid, duration: '24h'); }),
+                _chip('3 天', () { Navigator.pop(ctx); _banUser(uid, duration: '3d'); }),
+                _chip('7 天', () { Navigator.pop(ctx); _banUser(uid, duration: '7d'); }),
+                _chip('30 天', () { Navigator.pop(ctx); _banUser(uid, duration: '30d'); }),
+              ],
+            ),
+            const SizedBox(height: 4),
+            TextButton.icon(
+              onPressed: () { Navigator.pop(ctx); _banUser(uid); },
+              icon: const Icon(Icons.block, color: Colors.red, size: 18),
+              label: const Text('永久封禁', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final t = durController.text.trim();
+              Navigator.pop(ctx);
+              if (t.isNotEmpty) _banUser(uid, duration: t);
+            },
+            child: const Text('确认'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _chip(String label, VoidCallback onTap) {
+    return ActionChip(
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      onPressed: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Dialog(
@@ -276,34 +345,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
                         icon: Icon(Icons.more_vert, color: AppColors.onBackground(context)),
                         onSelected: (value) {
                           if (value == 'ban') {
-                            showDialog(
-                              context: context,
-                              builder: (ctx) => SimpleDialog(
-                                title: Text('封禁 ${user['name']}'),
-                                children: [
-                                  SimpleDialogOption(
-                                    onPressed: () { Navigator.pop(ctx); _banUser(uid, duration: '1h'); },
-                                    child: const Text('1 小时'),
-                                  ),
-                                  SimpleDialogOption(
-                                    onPressed: () { Navigator.pop(ctx); _banUser(uid, duration: '24h'); },
-                                    child: const Text('24 小时'),
-                                  ),
-                                  SimpleDialogOption(
-                                    onPressed: () { Navigator.pop(ctx); _banUser(uid, duration: '7d'); },
-                                    child: const Text('7 天'),
-                                  ),
-                                  SimpleDialogOption(
-                                    onPressed: () { Navigator.pop(ctx); _banUser(uid, duration: '30d'); },
-                                    child: const Text('30 天'),
-                                  ),
-                                  SimpleDialogOption(
-                                    onPressed: () { Navigator.pop(ctx); _banUser(uid); },
-                                    child: const Text('永久封禁', style: TextStyle(color: Colors.red)),
-                                  ),
-                                ],
-                              ),
-                            );
+                            _showBanDialog(user, uid);
                           } else if (value == 'set_admin') {
                             _changeRole(uid, 'admin');
                           } else if (value == 'set_user') {

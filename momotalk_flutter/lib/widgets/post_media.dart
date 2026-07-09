@@ -83,9 +83,20 @@ class PostMedia extends StatelessWidget {
         builder: (_) => Scaffold(
           backgroundColor: Colors.black,
           appBar: AppBar(backgroundColor: Colors.black, iconTheme: const IconThemeData(color: Colors.white)),
-          body: Center(
+          body: Container(
+            decoration: BoxDecoration(
+              image: DecorationImage(
+                image: NetworkImage(url),
+                fit: BoxFit.cover,
+                colorFilter: const ColorFilter.mode(
+                  Colors.black38, BlendMode.darken,
+                ),
+              ),
+            ),
             child: InteractiveViewer(
-              child: Image.network(url, fit: BoxFit.contain),
+              child: Center(
+                child: Image.network(url, fit: BoxFit.contain),
+              ),
             ),
           ),
         ),

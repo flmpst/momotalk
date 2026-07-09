@@ -47,6 +47,9 @@ const (
 	maxSessionsPerUser  = 10
 	maxWSWriteRate      = 30
 	wsWriteRateInterval = time.Second
+	wsPongWait          = 60 * time.Second
+	wsPingPeriod        = 30 * time.Second
+	wsWriteWait         = 10 * time.Second
 )
 var upgrader = websocket.Upgrader{CheckOrigin: checkWebSocketOrigin}
 
@@ -58,9 +61,9 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn.SetReadLimit(maxWSMessageSize)
-	conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	conn.SetReadDeadline(time.Now().Add(wsPongWait))
 	conn.SetPongHandler(func(string) error {
-		conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		conn.SetReadDeadline(time.Now().Add(wsPongWait))
 		return nil
 	})
 
@@ -343,6 +346,17 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			writeBudget--
 			if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
 				break
+			}
+		}
+	}()
+
+	go func() {
+		ticker := time.NewTicker(wsPingPeriod)
+		defer ticker.Stop()
+		for range ticker.C {
+			conn.SetWriteDeadline(time.Now().Add(wsWriteWait))
+			if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
 			}
 		}
 	}()

@@ -82,6 +82,9 @@ func handleGetTimeline(w http.ResponseWriter, r *http.Request) {
 	case "FOLLOWING":
 		whereClause = " WHERE p.user_id IN (SELECT following_id FROM follows WHERE follower_id = ?)"
 		args = append(args, userID)
+	case "MY_POSTS":
+		whereClause = " WHERE p.user_id = ?"
+		args = append(args, userID)
 	case "":
 		whereClause = " WHERE p.channel = 'PUBLIC' OR p.user_id = ? OR p.user_id IN (SELECT friend_id FROM contacts WHERE owner_id = ?) OR p.user_id IN (SELECT following_id FROM follows WHERE follower_id = ?)"
 		args = append(args, userID, userID, userID)

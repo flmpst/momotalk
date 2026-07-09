@@ -336,6 +336,7 @@ String get _deviceType {
       myUserId = userId;
       myUserName = user['name'] ?? '';
       myFriendCode = user['friendCode'] ?? '';
+      myAvatar = user['avatar'] ?? '';
       myBio = user['bio'] ?? '';
       myRole = user['role'] ?? 'user';
       serverUrl = url;
@@ -557,36 +558,79 @@ String get _deviceType {
       } else if (eventType == 'disconnect') {
         final reason = data['reason'] ?? 'unknown';
         print('🔌 [WS] 被服务器断开: $reason');
-        myToken = '';
         _wsClosing = true;
         socket?.sink.close();
-        if (mounted) {
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (ctx) => AlertDialog(
-              title: const Text('连接被断开'),
-              content: Text('原因: $reason'),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    _handleLogout();
-                  },
-                  child: const Text('确定'),
-                ),
-              ],
-            ),
-          );
-        }
+        if (!mounted) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (reason == 'server_restart') {
+            showDialog(
+              context: context,
+              barrierDismissible: false,
+              builder: (ctx) => AlertDialog(
+                title: const Text('服务器维护'),
+                content: const Text('服务器正在重启，请稍后重试。'),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _connectWebSocket();
+                    },
+                    child: const Text('重新连接'),
+                  ),
+                ],
+              ),
+            );
+          } else if (reason == 'session_replaced') {
+            myToken = '';
+            showDialog(
+              context: context,
+              barrierDismissible: false,
+              builder: (ctx) => AlertDialog(
+                title: const Text('登录冲突'),
+                content: const Text('账号已在其他设备登录。'),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _handleLogout();
+                    },
+                    child: const Text('确定'),
+                  ),
+                ],
+              ),
+            );
+          } else {
+            myToken = '';
+            showDialog(
+              context: context,
+              barrierDismissible: false,
+              builder: (ctx) => AlertDialog(
+                title: const Text('连接被断开'),
+                content: Text('原因: ${_disconnectReasonText(reason)}'),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _handleLogout();
+                    },
+                    child: const Text('确定'),
+                  ),
+                ],
+              ),
+            );
+          }
+        });
       } else if (eventType == 'error') {
         final reason = data['reason'] ?? '';
         print('❌ [WS] 服务器错误: $reason');
-        if (reason == 'banned') {
-          _wsClosing = true;
-          myToken = '';
-          socket?.sink.close();
-          if (mounted) {
+        _wsClosing = true;
+        socket?.sink.close();
+        if (!mounted) return;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          if (reason == 'banned' || reason.startsWith('account is banned')) {
+            myToken = '';
             showDialog(
               context: context,
               builder: (ctx) => AlertDialog(
@@ -603,8 +647,44 @@ String get _deviceType {
                 ],
               ),
             );
+          } else if (reason == 'token revoked') {
+            myToken = '';
+            showDialog(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('登录已过期'),
+                content: const Text('登录状态已失效，请重新登录。'),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _handleLogout();
+                    },
+                    child: const Text('确定'),
+                  ),
+                ],
+              ),
+            );
+          } else if (reason == 'too many sessions') {
+            myToken = '';
+            showDialog(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('设备数超限'),
+                content: const Text('登录设备数量已达上限，请在其他设备上退出后再试。'),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _handleLogout();
+                    },
+                    child: const Text('确定'),
+                  ),
+                ],
+              ),
+            );
           }
-        }
+        });
       }
     } catch (e) {
       print('Failed to parse socket message: $e');
@@ -645,11 +725,13 @@ String get _deviceType {
         }
       }
 
-      // Extract sender name from sender object if available
+      // Extract sender name and avatar from sender object if available
       String senderName = data['senderName'] as String? ?? '';
-      if (senderName.isEmpty) {
-        final sender = data['sender'] as Map?;
-        if (sender != null) senderName = sender['name'] as String? ?? '';
+      String senderAvatar = '';
+      final sender = data['sender'] as Map?;
+      if (sender != null) {
+        if (senderName.isEmpty) senderName = sender['name'] as String? ?? '';
+        senderAvatar = sender['avatar'] as String? ?? '';
       }
 
       final editedAt = data['editedAt'];
@@ -662,6 +744,7 @@ String get _deviceType {
         'createdAt': createdAt,
         'isMe': senderId == myUserId,
         'senderName': senderName,
+        'senderAvatar': senderAvatar,
         'edited': editedAt is String && editedAt.isNotEmpty,
         'type': contentData['type'] ?? 'message',
         'reply': contentData['reply'] ?? {},
@@ -953,6 +1036,23 @@ String get _deviceType {
     );
   }
 
+  String _disconnectReasonText(String reason) {
+    switch (reason) {
+      case 'server_restart':
+        return '服务器正在重启';
+      case 'session_replaced':
+        return '账号在其他设备登录';
+      case 'token revoked':
+        return '登录状态已失效';
+      case 'too many sessions':
+        return '设备数超限';
+      case 'banned':
+        return '账号被封禁';
+      default:
+        return reason;
+    }
+  }
+
   void _handleLogout() {
     final chatState = Provider.of<ChatState>(context, listen: false);
     chatState.logout(); // 清除 ChatState
@@ -1105,6 +1205,7 @@ String get _deviceType {
       final parsed = <UiMessage>[];
       for (var msg in data) {
         final sender = msg['sender'] ?? {};
+        final senderAvatar = sender is Map ? sender['avatar'] as String? ?? '' : '';
         
         Map<String, dynamic> contentData = {};
         final content = msg['content'];
@@ -1130,7 +1231,8 @@ String get _deviceType {
           'content': msg['content'],
           'createdAt': msg['createdAt'],
           'isMe': msg['senderId'] == myUserId,
-          'senderName': sender['name'] ?? 'Unknown',
+          'senderName': sender is Map ? sender['name'] ?? 'Unknown' : 'Unknown',
+          'senderAvatar': senderAvatar,
           'edited': editedAt is String && editedAt.isNotEmpty,
           'type': contentData['type'] ?? 'message',
           'reply': contentData['reply'] ?? {},
@@ -1307,8 +1409,10 @@ String get _deviceType {
           myUserId: myUserId,
           myUserName: myUserName,
           myFriendCode: myFriendCode,
+          myAvatar: myAvatar,
           myBio: myBio,
           myRole: myRole,
+          serverUrl: serverUrl,
           currentPage: currentPage,
           onPageChanged: (index) {
             if (index == 3) {
@@ -1342,6 +1446,7 @@ String get _deviceType {
                         myFriendCode: myFriendCode,
                         currentId: currentChatId,
                         themeMode: cs.themeMode,
+                        serverUrl: serverUrl,
                         onPinToggle: _togglePin,
                         onMuteToggle: _toggleMute,
                         onUserSelected: (id, name, contact) {
@@ -1578,6 +1683,7 @@ String get _deviceType {
       currentId: currentChatId,
       isMobile: true,
       themeMode: cs.themeMode,
+      serverUrl: serverUrl,
       onPinToggle: _togglePin,
       onMuteToggle: _toggleMute,
       onUserSelected: (id, name, contact) async {

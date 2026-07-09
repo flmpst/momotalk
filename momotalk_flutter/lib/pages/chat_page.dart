@@ -415,6 +415,7 @@ class ChatPageState extends State<ChatPage> {
   }
 
   void _showImagePreview(String url) {
+    final fullUrl = url.startsWith('http') ? url : '${widget.serverUrl}$url';
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -424,14 +425,27 @@ class ChatPageState extends State<ChatPage> {
             backgroundColor: Colors.black,
             iconTheme: const IconThemeData(color: Colors.white),
           ),
-          body: Center(
-              child: InteractiveViewer(
-                child: _CachedImage(
-                  url: url,
-                  serverUrl: widget.serverUrl,
+          body: Container(
+            decoration: BoxDecoration(
+              image: DecorationImage(
+                image: NetworkImage(fullUrl),
+                fit: BoxFit.cover,
+                colorFilter: const ColorFilter.mode(
+                  Colors.black38, BlendMode.darken,
+                ),
+              ),
+            ),
+            child: InteractiveViewer(
+              child: Center(
+                child: Image.network(
+                  fullUrl,
                   fit: BoxFit.contain,
-                  errorWidget: const Icon(Icons.broken_image,
-                    color: Colors.white, size: 64),
+                  loadingBuilder: (ctx, child, progress) {
+                    if (progress == null) return child;
+                    return const Center(child: CircularProgressIndicator(color: Colors.white));
+                  },
+                  errorBuilder: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white, size: 64),
+                ),
               ),
             ),
           ),
@@ -759,16 +773,26 @@ class ChatPageState extends State<ChatPage> {
                                 decoration: BoxDecoration(
                                   color: AppColors.onSurfaceVariant(context),
                                   shape: BoxShape.circle,
+                                  image: message.senderAvatar.isNotEmpty
+                                      ? DecorationImage(
+                                          image: message.senderAvatar.startsWith('http')
+                                              ? NetworkImage(message.senderAvatar)
+                                              : NetworkImage('${widget.serverUrl}${message.senderAvatar}'),
+                                          fit: BoxFit.cover,
+                                        )
+                                      : null,
                                 ),
-                                child: Center(
-                                  child: Text(
-                                    senderName.isNotEmpty ? senderName[0] : "?",
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
+                                child: message.senderAvatar.isEmpty
+                                    ? Center(
+                                        child: Text(
+                                          senderName.isNotEmpty ? senderName[0] : "?",
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      )
+                                    : null,
                               ),
                               if (widget.chatType == 'GROUP')
                                 SizedBox(
@@ -920,7 +944,7 @@ class ChatPageState extends State<ChatPage> {
                                                 serverUrl: widget.serverUrl,
                                                 width: 200,
                                                 height: 200,
-                                                fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                                                 errorWidget: const Icon(Icons.broken_image, size: 40),
                                               ),
                                             ),
