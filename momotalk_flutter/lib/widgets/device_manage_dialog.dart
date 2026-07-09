@@ -78,7 +78,7 @@ class _DeviceManageDialogState extends State<DeviceManageDialog> {
     return Dialog(
       backgroundColor: AppColors.bg(context),
       insetPadding: const EdgeInsets.all(24),
-      child: Container(
+      child: SizedBox(
         width: 500,
         height: 400,
         child: Column(

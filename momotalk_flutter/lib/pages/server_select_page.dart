@@ -6,9 +6,9 @@ class ServerSelectPage extends StatefulWidget {
   final Function(String) onServerConfirmed;
 
   const ServerSelectPage({
-    Key? key,
+    super.key,
     required this.onServerConfirmed,
-  }) : super(key: key);
+  });
 
   @override
   State<ServerSelectPage> createState() => _ServerSelectPageState();

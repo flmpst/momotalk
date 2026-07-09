@@ -6,10 +6,10 @@ class CreateGroupDialog extends StatefulWidget {
   final Function(String, List<String>) onCreateGroup;
 
   const CreateGroupDialog({
-    Key? key,
+    super.key,
     required this.friendList,
     required this.onCreateGroup,
-  }) : super(key: key);
+  });
 
   @override
   State<CreateGroupDialog> createState() => _CreateGroupDialogState();
@@ -56,7 +56,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                 color: AppColors.onSurface(context),
               ),
             ),
-            SizedBox(height: 20),
+            const SizedBox(height: 20),
 
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,7 +68,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                     color: AppColors.onSurfaceVariant(context),
                   ),
                 ),
-                SizedBox(height: 5),
+                const SizedBox(height: 5),
                 TextField(
                   controller: _groupNameController,
                   decoration: InputDecoration(
@@ -98,7 +98,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                 ),
               ],
             ),
-            SizedBox(height: 15),
+            const SizedBox(height: 15),
 
             Expanded(
               child: Column(
@@ -111,7 +111,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                       color: AppColors.onSurfaceVariant(context),
                     ),
                   ),
-                  SizedBox(height: 5),
+                  const SizedBox(height: 5),
                   Expanded(
                     child: Container(
                       decoration: BoxDecoration(
@@ -151,7 +151,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                               height: 50,
                               child: Row(
                                 children: [
-                                  SizedBox(width: 10),
+                                  const SizedBox(width: 10),
                                   Container(
                                     width: 20,
                                     height: 20,
@@ -166,7 +166,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                                       ),
                                     ),
                                     child: isSelected
-                                        ? Center(
+                                        ? const Center(
                                             child: Text(
                                               '✓',
                                               style: TextStyle(
@@ -177,7 +177,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                                           )
                                         : null,
                                   ),
-                                  SizedBox(width: 10),
+                                  const SizedBox(width: 10),
                                   Container(
                                     width: 35,
                                     height: 35,
@@ -188,14 +188,14 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                                     child: Center(
                                       child: Text(
                                         userName.isNotEmpty ? userName[0] : '?',
-                                        style: TextStyle(
+                                        style: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
                                         ),
                                       ),
                                     ),
                                   ),
-                                  SizedBox(width: 10),
+                                  const SizedBox(width: 10),
                                   Expanded(
                                     child: Text(
                                       userName,
@@ -216,7 +216,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                 ],
               ),
             ),
-            SizedBox(height: 15),
+            const SizedBox(height: 15),
 
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -237,7 +237,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                     ),
                   ),
                 ),
-                SizedBox(width: 10),
+                const SizedBox(width: 10),
                 TextButton(
                   onPressed: () {
                     final selectedIds = _selectedMembers.entries
@@ -257,7 +257,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  child: Text(
+                  child: const Text(
                     '创建',
                     style: TextStyle(
                       color: Colors.white,

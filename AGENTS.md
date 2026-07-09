@@ -128,6 +128,17 @@ Legacy Linux desktop client. Build: `mkdir linux-build; cd linux-build; cmake ..
 ## Pre-push checks
 
 **Always run before pushing any change:**
-- Flutter: `flutter analyze` — no errors allowed (info/warning ok)
+- Flutter: use `dart-mcp-server_analyze_files` tool (preferred) or `flutter analyze` — no errors allowed (info/warning ok)
 - Go: `go build -o momotalk_server.exe .` — must compile cleanly
-- Verify both commands pass before `git push`
+- Verify both pass before `git push`
+
+**Available dart-mcp-server tools (prefer over shell commands):**
+- `analyze_files` — lint check (instead of `flutter analyze`)
+- `dart_fix` — apply lint fixes (instead of `dart fix --apply`)
+- `run_tests` — run tests (instead of `flutter test`)
+- `pub` — package management (instead of `flutter pub get/add`)
+- `pub_dev_search` — search packages on pub.dev
+- `resolve_workspace_symbol` — fuzzy symbol lookup
+- `list_devices` — list Flutter devices
+- `hover` — get type/docs at cursor position
+- `signature_help` — get function signature info

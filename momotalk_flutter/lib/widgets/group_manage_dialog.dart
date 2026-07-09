@@ -19,7 +19,7 @@ class GroupManageDialog extends StatefulWidget {
   final Function(String, String)? onRoleChange;
 
   const GroupManageDialog({
-    Key? key,
+    super.key,
     required this.groupId,
     required this.groupName,
     required this.groupCode,
@@ -34,7 +34,7 @@ class GroupManageDialog extends StatefulWidget {
     required this.onUpdateAnnouncement,
     required this.onUpdateName,
     this.onRoleChange,
-  }) : super(key: key);
+  });
 
   @override
   State<GroupManageDialog> createState() => _GroupManageDialogState();
@@ -84,7 +84,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                 color: AppColors.onSurface(context),
               ),
             ),
-            SizedBox(height: 20),
+            const SizedBox(height: 20),
 
             Container(
               height: 220,
@@ -110,7 +110,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                       ),
                     ),
                   ),
-                  SizedBox(height: 10),
+                  const SizedBox(height: 10),
 
                   Row(
                     children: [
@@ -125,7 +125,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                                 color: AppColors.subtitle(context),
                               ),
                             ),
-                            SizedBox(height: 3),
+                            const SizedBox(height: 3),
                             if (!_isEditingName)
                               Row(
                                 children: [
@@ -140,7 +140,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                                   if (widget.isAdmin)
                                     GestureDetector(
                                       onTap: () => setState(() => _isEditingName = true),
-                                      child: Padding(
+                                      child: const Padding(
                                         padding: EdgeInsets.only(left: 5),
                                         child: Text('✏️', style: TextStyle(fontSize: 11)),
                                       ),
@@ -156,10 +156,10 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                                       decoration: InputDecoration(
                                         hintText: '输入群名称',
                                         isDense: true,
-                                        contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
                                       ),
-                                      style: TextStyle(fontSize: 14),
+                                      style: const TextStyle(fontSize: 14),
                                     ),
                                   ),
                                   TextButton(
@@ -167,16 +167,16 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                                       widget.onUpdateName(_nameController.text.trim());
                                       setState(() => _isEditingName = false);
                                     },
-                                    style: TextButton.styleFrom(minimumSize: Size(40, 28), padding: EdgeInsets.symmetric(horizontal: 8)),
-                                    child: Text('保存', style: TextStyle(fontSize: 11)),
+                                    style: TextButton.styleFrom(minimumSize: const Size(40, 28), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                                    child: const Text('保存', style: TextStyle(fontSize: 11)),
                                   ),
                                   TextButton(
                                     onPressed: () {
                                       _nameController.text = widget.groupName;
                                       setState(() => _isEditingName = false);
                                     },
-                                    style: TextButton.styleFrom(minimumSize: Size(40, 28), padding: EdgeInsets.symmetric(horizontal: 8)),
-                                    child: Text('取消', style: TextStyle(fontSize: 11)),
+                                    style: TextButton.styleFrom(minimumSize: const Size(40, 28), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                                    child: const Text('取消', style: TextStyle(fontSize: 11)),
                                   ),
                                 ],
                               ),
@@ -195,7 +195,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                                 color: AppColors.subtitle(context),
                               ),
                             ),
-                            SizedBox(height: 3),
+                            const SizedBox(height: 3),
                             Text(
                               widget.groupCode,
                               style: TextStyle(
@@ -226,7 +226,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                               width: 1,
                             ),
                           ),
-                          child: Center(
+                          child: const Center(
                             child: Text(
                               '📋',
                               style: TextStyle(fontSize: 16),
@@ -236,7 +236,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                       ),
                     ],
                   ),
-                  SizedBox(height: 15),
+                  const SizedBox(height: 15),
 
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -255,7 +255,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                           onTap: () {
                             setState(() => _isEditing = true);
                           },
-                          child: Padding(
+                          child: const Padding(
                             padding: EdgeInsets.only(left: 5),
                             child: Text(
                               '✏️',
@@ -265,7 +265,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                         ),
                     ],
                   ),
-                  SizedBox(height: 3),
+                  const SizedBox(height: 3),
 
                   if (!isEditing)
                     Text(
@@ -306,7 +306,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                             ),
                           ),
                         ),
-                        SizedBox(height: 5),
+                        const SizedBox(height: 5),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
@@ -330,7 +330,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                                 ),
                               ),
                             ),
-                            SizedBox(width: 5),
+                            const SizedBox(width: 5),
                             TextButton(
                               onPressed: () {
                                 final newAnnouncement =
@@ -345,7 +345,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                               ),
-                              child: Text(
+                              child: const Text(
                                 '保存',
                                 style: TextStyle(
                                   fontSize: 11,
@@ -362,7 +362,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
             ],
           ),
         ),
-        SizedBox(height: 15),
+        const SizedBox(height: 15),
 
         Expanded(
           child: Column(
@@ -401,7 +401,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                   ),
                 ],
               ),
-              SizedBox(height: 5),
+              const SizedBox(height: 5),
               Expanded(
                 child: Container(
                   decoration: BoxDecoration(
@@ -447,14 +447,14 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                               child: Center(
                                 child: Text(
                                   member['userName'][0],
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                               ),
                             ),
-                            SizedBox(width: 10),
+                            const SizedBox(width: 10),
 
                             Column(
                               mainAxisAlignment: MainAxisAlignment.center,
@@ -487,7 +487,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                               if (member['isAdmin'])
                                 TextButton(
                                   onPressed: () => widget.onRoleChange!(member['userId'], 'MEMBER'),
-                                  child: Text('取消管理', style: TextStyle(fontSize: 11, color: Colors.orange)),
+                                  child: const Text('取消管理', style: TextStyle(fontSize: 11, color: Colors.orange)),
                                 )
                               else
                                 TextButton(
@@ -527,7 +527,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
             ],
           ),
         ),
-        SizedBox(height: 15),
+        const SizedBox(height: 15),
 
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
@@ -548,7 +548,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                 ),
               ),
             ),
-            SizedBox(width: 10),
+            const SizedBox(width: 10),
             TextButton(
               onPressed: widget.onLeaveGroup,
               style: TextButton.styleFrom(
@@ -570,7 +570,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
               ),
             ),
             if (widget.isAdmin) ...[
-              SizedBox(width: 10),
+              const SizedBox(width: 10),
               TextButton(
                 onPressed: widget.onDestroyGroup,
                 style: TextButton.styleFrom(
@@ -580,7 +580,7 @@ class _GroupManageDialogState extends State<GroupManageDialog> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
-                child: Text(
+                child: const Text(
                   '解散群组',
                   style: TextStyle(
                     color: Colors.white,

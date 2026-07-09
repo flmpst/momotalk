@@ -35,7 +35,7 @@ class ChatPage extends StatefulWidget {
   final void Function(String userId, String userName)? onOpenPrivateChat;
 
   const ChatPage({
-    Key? key,
+    super.key,
     required this.chatName,
     required this.modelData,
     this.chatType = "PRIVATE",
@@ -54,7 +54,7 @@ class ChatPage extends StatefulWidget {
     this.isLoadingHistory = false,
     this.currentUserId = '',
     this.onOpenPrivateChat,
-  }) : super(key: key);
+  });
 
   @override
   State<ChatPage> createState() => ChatPageState();
@@ -263,12 +263,12 @@ class ChatPageState extends State<ChatPage> {
         .then((value) {
       if (value == null) return;
       switch (value) {
-        case 'reply': _replyTo(message); break;
+        case 'reply': Future.microtask(() => _replyTo(message)); break;
         case 'copy': Clipboard.setData(ClipboardData(text: message.body)); break;
         case 'save': _saveFile(message); break;
         case 'forward': widget.onForward?.call(message.body); break;
         case 'revoke': _revokeMessage(message.msgId); break;
-        case 'edit': _editMessage(message); break;
+        case 'edit': Future.microtask(() => _editMessage(message)); break;
         case 'delete': _deleteMessage(message.msgId); break;
       }
     });
@@ -295,7 +295,7 @@ class ChatPageState extends State<ChatPage> {
               title: const Text('回复'),
               onTap: () {
                 Navigator.pop(ctx);
-                _replyTo(message);
+                Future.microtask(() => _replyTo(message));
               },
             ),
             if (message.files.isNotEmpty)
@@ -329,7 +329,7 @@ class ChatPageState extends State<ChatPage> {
                 title: const Text('编辑'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  _editMessage(message);
+                  Future.microtask(() => _editMessage(message));
                 },
               ),
             ],
@@ -368,6 +368,7 @@ class ChatPageState extends State<ChatPage> {
   UiMessage? _replyToMsg;
 
   void _replyTo(UiMessage message) {
+    if (!mounted) return;
     setState(() => _replyToMsg = message);
     _focusNode.requestFocus();
   }
@@ -376,14 +377,39 @@ class ChatPageState extends State<ChatPage> {
     setState(() => _replyToMsg = null);
   }
 
+  String _replyPreviewText(UiMessage msg) {
+    if (msg.body.isNotEmpty) {
+      try {
+        final parsed = jsonDecode(msg.body);
+        if (parsed is Map) {
+          if (parsed['body'] is String && (parsed['body'] as String).isNotEmpty) {
+            return parsed['body'];
+          }
+          if (parsed['names'] is List && (parsed['names'] as List).isNotEmpty) {
+            return (parsed['names'] as List).first.toString();
+          }
+          if (parsed['files'] is List && (parsed['files'] as List).isNotEmpty) {
+            return '[文件]';
+          }
+        }
+      } catch (_) {}
+      return msg.body;
+    }
+    if (msg.names.isNotEmpty) return msg.names.first;
+    if (msg.files.isNotEmpty) return '[文件]';
+    return '';
+  }
+
   void _editMessage(UiMessage message) {
-    _editingMsgId = message.msgId;
+    if (!mounted) return;
+    setState(() => _editingMsgId = message.msgId);
     _messageController.text = message.body;
     _focusNode.requestFocus();
   }
 
   void _cancelEditing() {
-    _editingMsgId = null;
+    if (!mounted) return;
+    setState(() => _editingMsgId = null);
     _messageController.clear();
     _focusNode.unfocus();
   }
@@ -454,7 +480,9 @@ class ChatPageState extends State<ChatPage> {
     if (text.isEmpty &&
         _pendingImages.isEmpty &&
         _pendingVideo.isEmpty &&
-        _pendingFiles.isEmpty) return;
+        _pendingFiles.isEmpty) {
+      return;
+    }
 
     // 编辑模式：发送编辑请求
     if (_editingMsgId != null) {
@@ -462,9 +490,10 @@ class ChatPageState extends State<ChatPage> {
           'POST', '/api/messages/$_editingMsgId/edit',
           body: {'content': text});
       if (resp != null && resp.statusCode == 200) {
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context)
               .showSnackBar(const SnackBar(content: Text('消息已编辑')));
+        }
       }
       setState(() => _editingMsgId = null);
       _messageController.clear();
@@ -475,7 +504,7 @@ class ChatPageState extends State<ChatPage> {
     final uploadedMimes = <String>[];
     final uploadedNames = <String>[];
 
-    Future<void> _doUpload(dynamic source) async {
+    Future<void> doUpload(dynamic source) async {
       try {
         var request = http.MultipartRequest(
             'POST', Uri.parse('${widget.serverUrl}/api/upload'));
@@ -518,9 +547,13 @@ class ChatPageState extends State<ChatPage> {
       }
     }
 
-    for (final path in _pendingImages) await _doUpload(path);
-    if (_pendingVideo.isNotEmpty) await _doUpload(_pendingVideo);
-    for (final file in _pendingFiles) await _doUpload(file);
+    for (final path in _pendingImages) {
+      await doUpload(path);
+    }
+    if (_pendingVideo.isNotEmpty) await doUpload(_pendingVideo);
+    for (final file in _pendingFiles) {
+      await doUpload(file);
+    }
 
     // Build message content
     String content = text;
@@ -639,7 +672,7 @@ class ChatPageState extends State<ChatPage> {
         backgroundColor: AppColors.primary(context),
         title: Text(
           widget.chatName,
-          style: TextStyle(
+          style: const TextStyle(
             fontWeight: FontWeight.bold,
             color: Colors.white,
           ),
@@ -730,7 +763,7 @@ class ChatPageState extends State<ChatPage> {
                                 child: Center(
                                   child: Text(
                                     senderName.isNotEmpty ? senderName[0] : "?",
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -773,6 +806,9 @@ class ChatPageState extends State<ChatPage> {
                                   horizontal: 8,
                                   vertical: 4,
                                 ),
+                                constraints: BoxConstraints(
+                                  maxWidth: MediaQuery.of(context).size.width * 0.7,
+                                ),
                                 decoration: BoxDecoration(
                                   color: isMe
                                       ? Colors.white.withOpacity(0.2)
@@ -796,7 +832,7 @@ class ChatPageState extends State<ChatPage> {
                                           : Colors.grey[600],
                                     ),
                                     const SizedBox(width: 4),
-                                    Expanded(
+                                    Flexible(
                                       child: Text(
                                         message.replyPreview,
                                         style: TextStyle(
@@ -1225,16 +1261,39 @@ class ChatPageState extends State<ChatPage> {
                     ],
                   ),
                 ),
+              if (_replyToMsg != null)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                  color: AppColors.surface(context),
+                  child: Row(
+                    children: [
+                      Icon(Icons.reply, size: 16, color: AppColors.primary(context)),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _replyPreviewText(_replyToMsg!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: AppColors.subtitle(context)),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: _cancelReply,
+                        child: Icon(Icons.close, size: 16, color: AppColors.subtitle(context)),
+                      ),
+                    ],
+                  ),
+                ),
               Stack(
                 children: [
                   if (_showMentionPopup && _filteredMembers.isNotEmpty)
                     Container(
-                      margin: EdgeInsets.only(bottom: 60),
-                      constraints: BoxConstraints(maxHeight: 160),
+                      margin: const EdgeInsets.only(bottom: 60),
+                      constraints: const BoxConstraints(maxHeight: 160),
                       decoration: BoxDecoration(
                         color: AppColors.surface(context),
                         borderRadius: BorderRadius.circular(8),
-                        boxShadow: [
+                        boxShadow: const [
                           BoxShadow(color: Colors.black26, blurRadius: 6)
                         ],
                       ),
@@ -1247,7 +1306,7 @@ class ChatPageState extends State<ChatPage> {
                           return ListTile(
                             dense: true,
                             title:
-                                Text('@$name', style: TextStyle(fontSize: 13)),
+                                Text('@$name', style: const TextStyle(fontSize: 13)),
                             onTap: () {
                               final text = _messageController.text;
                               final before =
@@ -1262,33 +1321,6 @@ class ChatPageState extends State<ChatPage> {
                             },
                           );
                         },
-                      ),
-                    ),
-                  if (_replyToMsg != null)
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-                      color: AppColors.surface(context),
-                      child: Row(
-                        children: [
-                          Icon(Icons.reply, size: 16, color: AppColors.primary(context)),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              _replyToMsg!.body.isNotEmpty
-                                  ? _replyToMsg!.body
-                                  : _replyToMsg!.names.isNotEmpty
-                                      ? _replyToMsg!.names.first
-                                      : '[文件]',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12, color: AppColors.subtitle(context)),
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: _cancelReply,
-                            child: Icon(Icons.close, size: 16, color: AppColors.subtitle(context)),
-                          ),
-                        ],
                       ),
                     ),
                   Container(
@@ -1389,7 +1421,7 @@ class ChatPageState extends State<ChatPage> {
                               ),
                               elevation: 0,
                             ),
-                            child: Text(
+                            child: const Text(
                               '发送',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
@@ -1459,17 +1491,21 @@ class _CachedImageState extends State<_CachedImage> {
   Future<void> _load() async {
     final cache = await FileCache.getInstance();
     if (cache.isCached(_fullUrl)) {
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         _cachedFile = cache.getCached(_fullUrl);
         _loading = false;
       });
+      }
     } else {
       try {
         final path = await cache.download(_fullUrl);
-        if (mounted) setState(() {
+        if (mounted) {
+          setState(() {
           _cachedFile = File(path);
           _loading = false;
         });
+        }
       } catch (_) {
         if (mounted) setState(() => _loading = false);
       }

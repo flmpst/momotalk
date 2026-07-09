@@ -102,6 +102,7 @@ class UiMessage {
         'isMe': serverMessage['isMe'] ?? false,
         'time': serverTime.isNotEmpty ? serverTime : serverCreated,
         'chatType': serverMessage['chatType'] ?? 'PRIVATE',
+        'edited': serverMessage['edited'] ?? false,
         'files': serverMessage['files'] ?? [],
         'mimes': serverMessage['mimes'] ?? [],
         'names': serverMessage['names'] ?? [],
@@ -129,6 +130,7 @@ class UiMessage {
       'isMe': serverMessage['isMe'] ?? false,
       'time': serverTime.isNotEmpty ? serverTime : serverCreated,
       'chatType': serverMessage['chatType'] ?? 'PRIVATE',
+      'edited': serverMessage['edited'] ?? false,
       'files': contentData['files'] ?? [],
       'mimes': contentData['mimes'] ?? [],
       'names': contentData['names'] ?? [],
@@ -222,23 +224,27 @@ class UiMessage {
   String get replyPreview {
     final preview = reply['preview'];
     if (preview == null) return '';
-
+    String raw;
     if (preview is String) {
-      // 尝试解析JSON字符串
-      try {
-        final previewData = jsonDecode(preview);
-        if (previewData is Map && previewData['body'] != null) {
-          return previewData['body'].toString();
-        }
-        // 解析失败或没有body字段，返回原始字符串
-        return preview;
-      } catch (e) {
-        // 不是JSON字符串，直接返回
-        return preview;
-      }
+      raw = preview;
+    } else {
+      raw = preview.toString();
     }
-
-    return preview.toString();
+    try {
+      final data = jsonDecode(raw);
+      if (data is Map) {
+        if (data['body'] is String && (data['body'] as String).isNotEmpty) {
+          return data['body'];
+        }
+        if (data['names'] is List && (data['names'] as List).isNotEmpty) {
+          return (data['names'] as List).first.toString();
+        }
+        if (data['files'] is List && (data['files'] as List).isNotEmpty) {
+          return '[文件]';
+        }
+      }
+    } catch (_) {}
+    return raw;
   }
 
   /// 提及列表

@@ -253,7 +253,7 @@ class ChatState extends ChangeNotifier {
 
     if (savedUrl != null && savedUrl.isNotEmpty) {
       _serverUrl = savedUrl;
-      _socketUrl = savedUrl.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://') + '/ws';
+      _socketUrl = '${savedUrl.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://')}/ws';
     }
 
     if (token != null && token.isNotEmpty) {
@@ -292,7 +292,7 @@ class ChatState extends ChangeNotifier {
     myFriendCode = user['friendCode'] ?? '';
     myBio = user['bio'] ?? '';
     serverUrl = url;
-    socketUrl = url.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://') + '/ws';
+    socketUrl = '${url.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://')}/ws';
     
     // 保存token到本地存储
     _saveTokenToStorage(myToken);

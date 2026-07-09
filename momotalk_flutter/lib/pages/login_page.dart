@@ -10,11 +10,11 @@ class LoginPage extends StatefulWidget {
   final VoidCallback onGoToRegister;
 
   const LoginPage({
-    Key? key,
+    super.key,
     required this.serverUrl,
     required this.onLoginSuccess,
     required this.onGoToRegister,
-  }) : super(key: key);
+  });
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -161,7 +161,7 @@ class _LoginPageState extends State<LoginPage> {
                         fontSize: 16,
                         color: AppColors.onBackground(context),
                       ),
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         border: InputBorder.none,
                       ),
                     ),
@@ -200,7 +200,7 @@ class _LoginPageState extends State<LoginPage> {
                         fontSize: 16,
                         color: AppColors.onBackground(context),
                       ),
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         border: InputBorder.none,
                       ),
                       onSubmitted: (_) => _handleLogin(),

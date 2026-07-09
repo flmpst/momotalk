@@ -163,7 +163,7 @@ class _AdminPanelDialogState extends State<AdminPanelDialog>
     return Dialog(
       backgroundColor: AppColors.bg(context),
       insetPadding: const EdgeInsets.all(24),
-      child: Container(
+      child: SizedBox(
         width: 700,
         height: 500,
         child: Column(

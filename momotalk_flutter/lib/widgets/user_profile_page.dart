@@ -155,7 +155,7 @@ class _UserProfilePageState extends State<UserProfilePage> {
                                   color: Colors.red.shade700,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: Text('已封禁',
+                                child: const Text('已封禁',
                                     style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                               ),
                             if (_userInfo!['bio'] != null && (_userInfo!['bio'] as String).isNotEmpty)

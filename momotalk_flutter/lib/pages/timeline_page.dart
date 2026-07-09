@@ -32,7 +32,7 @@ class TimelinePage extends StatefulWidget {
   final ValueNotifier<int>? commentRefreshNotifier;
   final ValueNotifier<String>? lastCommentPostId;
 
-  TimelinePage({
+  const TimelinePage({
     super.key,
     required this.service,
     required this.currentUserId,

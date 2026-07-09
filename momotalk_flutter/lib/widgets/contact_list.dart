@@ -1,3 +1,4 @@
+import 'dart:convert';
 import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
@@ -20,7 +21,7 @@ class ContactList extends StatefulWidget {
   final int friendRequestCount;
 
   const ContactList({
-    Key? key,
+    super.key,
     required this.modelData,
     required this.myFriendCode,
     this.currentId = "",
@@ -37,13 +38,31 @@ class ContactList extends StatefulWidget {
     this.onMuteToggle,
     this.onSearch,
     this.friendRequestCount = 0,
-  }) : super(key: key);
+  });
 
   @override
   State<ContactList> createState() => _ContactListState();
 }
 
 class _ContactListState extends State<ContactList> {
+  String _previewText(String raw) {
+    try {
+      final data = jsonDecode(raw);
+      if (data is Map) {
+        if (data['body'] is String && (data['body'] as String).isNotEmpty) {
+          return data['body'];
+        }
+        if (data['names'] is List && (data['names'] as List).isNotEmpty) {
+          return '[${(data['names'] as List).first}]';
+        }
+        if (data['files'] is List && (data['files'] as List).isNotEmpty) {
+          return '[文件]';
+        }
+      }
+    } catch (_) {}
+    return raw;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -64,7 +83,7 @@ class _ContactListState extends State<ContactList> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'MoMoTalk',
                       style: TextStyle(
                         color: Colors.white,
@@ -74,7 +93,7 @@ class _ContactListState extends State<ContactList> {
                     ),
                     Text(
                       'ID: ${widget.myFriendCode}',
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 10,
                         height: 1.5,
@@ -120,17 +139,18 @@ class _ContactListState extends State<ContactList> {
                 child: PopupMenuButton(
                   itemBuilder: (context) => [
                     PopupMenuItem(
-                      child: Text('搜索'),
                       onTap: widget.onSearch,
+                      child: const Text('搜索'),
                     ),
                     PopupMenuItem(
-                      child: Text('添加好友'),
                       onTap: widget.onAddContact,
+                      child: const Text('添加好友'),
                     ),
                     PopupMenuItem(
+                      onTap: widget.onFriendRequests,
                       child: Row(
                         children: [
-                          Text('好友请求'),
+                          const Text('好友请求'),
                           if (widget.friendRequestCount > 0) ...[
                             const SizedBox(width: 8),
                             Container(
@@ -147,15 +167,14 @@ class _ContactListState extends State<ContactList> {
                           ],
                         ],
                       ),
-                      onTap: widget.onFriendRequests,
                     ),
                     PopupMenuItem(
-                      child: Text('加入群组'),
                       onTap: widget.onJoinGroup,
+                      child: const Text('加入群组'),
                     ),
                     PopupMenuItem(
-                      child: Text('创建群组'),
                       onTap: widget.onCreateGroup,
+                      child: const Text('创建群组'),
                     ),
                   ],
                   child: Container(
@@ -316,7 +335,7 @@ class _ContactListState extends State<ContactList> {
                               ],
                             ),
                             Text(
-                              contact['lastMsgContent'] ?? '',
+                              _previewText(contact['lastMsgContent'] ?? ''),
                               style: TextStyle(
                                 color: AppColors.onSurfaceVariant(context),
                                 fontSize: 11,
@@ -341,7 +360,7 @@ class _ContactListState extends State<ContactList> {
                           ),
                           child: Text(
                             '${contact['unreadCount']}',
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.bold,

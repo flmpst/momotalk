@@ -58,7 +58,7 @@ class SideBar extends StatelessWidget {
                   child: Center(
                     child: Text(
                       myUserName.isNotEmpty ? myUserName[0].toUpperCase() : '?',
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
@@ -70,7 +70,7 @@ class SideBar extends StatelessWidget {
                 // 用户名
                 Text(
                   myUserName.isNotEmpty ? myUserName : '未登录',
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -86,7 +86,7 @@ class SideBar extends StatelessWidget {
                       color: Colors.amber.shade700,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Text(
+                    child: const Text(
                       '管理员',
                       style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
                     ),
@@ -131,7 +131,7 @@ class SideBar extends StatelessWidget {
               onTap: onLogout,
               child: Row(
                 children: [
-                  SizedBox(width: 20),
+                  const SizedBox(width: 20),
                   Text(
                     '✕',
                     style: TextStyle(
@@ -140,8 +140,8 @@ class SideBar extends StatelessWidget {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  SizedBox(width: 15),
-                  Text(
+                  const SizedBox(width: 15),
+                  const Text(
                     '退出登录',
                     style: TextStyle(
                       color: Colors.white,
@@ -174,7 +174,7 @@ class SideBar extends StatelessWidget {
             const SizedBox(width: 15),
             Text(
               icon,
-              style: TextStyle(
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 18,
               ),

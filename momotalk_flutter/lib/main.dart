@@ -195,22 +195,26 @@ String get _deviceType {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $myToken',
       };
-
-      http.Response response;
-      switch (method.toUpperCase()) {
-        case 'POST':
-          response = await http.post(uri, headers: headers, body: body != null ? jsonEncode(body) : null);
-          break;
-        case 'PATCH':
-          response = await http.patch(uri, headers: headers, body: body != null ? jsonEncode(body) : null);
-          break;
-        case 'DELETE':
-          response = await http.delete(uri, headers: headers);
-          break;
-        default: // GET
-          response = await http.get(uri, headers: headers);
+      final client = http.Client();
+      try {
+        http.Response response;
+        switch (method.toUpperCase()) {
+          case 'POST':
+            response = await client.post(uri, headers: headers, body: body != null ? jsonEncode(body) : null).timeout(const Duration(seconds: 15));
+            break;
+          case 'PATCH':
+            response = await client.patch(uri, headers: headers, body: body != null ? jsonEncode(body) : null).timeout(const Duration(seconds: 15));
+            break;
+          case 'DELETE':
+            response = await client.delete(uri, headers: headers).timeout(const Duration(seconds: 15));
+            break;
+          default: // GET
+            response = await client.get(uri, headers: headers).timeout(const Duration(seconds: 15));
+        }
+        return response;
+      } finally {
+        client.close();
       }
-      return response;
     } catch (e) {
       debugPrint('API 请求失败: $method $path - $e');
       return null;
@@ -284,7 +288,7 @@ String get _deviceType {
 
     if (savedUrl != null && savedUrl.isNotEmpty) {
       serverUrl = savedUrl;
-      socketUrl = savedUrl.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://') + '/ws';
+      socketUrl = '${savedUrl.replaceFirst('http://', 'ws://').replaceFirst('https://', 'wss://')}/ws';
     }
 
     if (token != null && token.isNotEmpty) {
@@ -302,7 +306,7 @@ String get _deviceType {
       final response = await http.get(
         Uri.parse('$serverUrl/api/auth/me'),
         headers: {'Authorization': 'Bearer $token'},
-      );
+      ).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         final resp = jsonDecode(response.body);
@@ -324,8 +328,8 @@ String get _deviceType {
     final finalToken = token ?? user['token'] ?? '';
     final userId = user['id'] ?? '';
 
-    final wsUrl = url.replaceFirst(RegExp(r'^http://', caseSensitive: false), 'ws://')
-        .replaceFirst(RegExp(r'^https://', caseSensitive: false), 'wss://') + '/ws';
+    final wsUrl = '${url.replaceFirst(RegExp(r'^http://', caseSensitive: false), 'ws://')
+        .replaceFirst(RegExp(r'^https://', caseSensitive: false), 'wss://')}/ws';
 
     setState(() {
       myToken = finalToken;
@@ -396,14 +400,14 @@ String get _deviceType {
           socket = null;
           _wsReconnectAttempt++;
           final delay = (_wsReconnectAttempt <= 5 ? _wsReconnectAttempt : 5) * 2;
-          print('🏠 [MainWindow] WebSocket closed, ${delay}秒后重连 (第$_wsReconnectAttempt次)...');
+          print('🏠 [MainWindow] WebSocket closed, $delay秒后重连 (第$_wsReconnectAttempt次)...');
           if (myToken.isNotEmpty) {
             Timer? reconnectTimer;
             reconnectTimer = Timer(Duration(seconds: delay), () {
               _pendingTimers.remove(reconnectTimer);
               if (mounted && myToken.isNotEmpty) _connectWebSocket();
             });
-            _pendingTimers.add(reconnectTimer!);
+            _pendingTimers.add(reconnectTimer);
           }
         },
         cancelOnError: false,
@@ -529,7 +533,7 @@ String get _deviceType {
         final content = data['content'] as String?;
         final convId = data['conversationId'] as String?;
         print('📝 [WS] 消息被编辑: $msgId');
-        if (convId == null || convId == currentChatId && msgId != null && content != null) {
+        if ((convId == null || convId == currentChatId) && msgId != null && content != null) {
           setState(() {
             for (int i = 0; i < messages.length; i++) {
               if (messages[i].msgId == msgId) {
@@ -648,6 +652,7 @@ String get _deviceType {
         if (sender != null) senderName = sender['name'] as String? ?? '';
       }
 
+      final editedAt = data['editedAt'];
       final msgData = {
         'msgId': msgId ?? '',
         'senderId': senderId,
@@ -657,10 +662,17 @@ String get _deviceType {
         'createdAt': createdAt,
         'isMe': senderId == myUserId,
         'senderName': senderName,
+        'edited': editedAt is String && editedAt.isNotEmpty,
         'type': contentData['type'] ?? 'message',
         'reply': contentData['reply'] ?? {},
         'mentions': contentData['mentions'] ?? [],
-        'body': contentData['body'] ?? content,
+        'body': contentData['body'] is String && (contentData['body'] as String).isNotEmpty
+            ? contentData['body']
+            : contentData['names'] is List && (contentData['names'] as List).isNotEmpty
+                ? (contentData['names'] as List).first.toString()
+                : contentData['files'] is List && (contentData['files'] as List).isNotEmpty
+                    ? '[文件]'
+                    : content,
         'files': contentData['files'] ?? [],
         'mimes': contentData['mimes'] ?? [],
         'names': contentData['names'] ?? [],
@@ -765,18 +777,28 @@ String get _deviceType {
     // 解析 @mentions
     final mentions = _parseMentions(text);
 
-    // 解析 JSON 内容，提取 body/files/mimes/names
+    // 解析 JSON 内容，提取 body/files/mimes/names/reply
     String body = text;
     List<String> files = [];
     List<String> mimes = [];
     List<String> names = [];
+    Map<String, dynamic>? replyData;
     try {
       final parsed = jsonDecode(text);
-      if (parsed is Map && parsed['files'] != null) {
-        body = parsed['body'] ?? '';
-        files = List<String>.from(parsed['files'].map((e) => e.toString()));
-        mimes = List<String>.from((parsed['mimes'] ?? []).map((e) => e.toString()));
-        names = List<String>.from((parsed['names'] ?? []).map((e) => e.toString()));
+      if (parsed is Map) {
+        body = parsed['body'] is String ? parsed['body'] : '';
+        if (parsed['files'] != null) {
+          files = List<String>.from(parsed['files'].map((e) => e.toString()));
+        }
+        if (parsed['mimes'] != null) {
+          mimes = List<String>.from(parsed['mimes'].map((e) => e.toString()));
+        }
+        if (parsed['names'] != null) {
+          names = List<String>.from(parsed['names'].map((e) => e.toString()));
+        }
+        if (parsed['reply'] is Map) {
+          replyData = Map<String, dynamic>.from(parsed['reply']);
+        }
       }
     } catch (_) {}
 
@@ -801,6 +823,7 @@ String get _deviceType {
       mimes: mimes,
       names: names,
       mentions: mentions,
+      reply: replyData,
     );
 
     // 乐观更新：立即显示发送的消息
@@ -834,7 +857,7 @@ String get _deviceType {
             _sendViaHttp(content, msgIndex);
           }
         });
-        _pendingTimers.add(ackTimer!);
+        _pendingTimers.add(ackTimer);
       } catch (e) {
         print('🏠 [MainWindow] WS 发送失败: $e，降级到 HTTP');
         _pendingAcks.remove(clientMsgId);
@@ -1098,6 +1121,7 @@ String get _deviceType {
           contentData = {'body': content.toString()};
         }
         
+        final editedAt = msg['editedAt'];
         parsed.add(UiMessage.fromServerMessage({
           'msgId': msg['id'] ?? '',
           'senderId': msg['senderId'],
@@ -1107,10 +1131,17 @@ String get _deviceType {
           'createdAt': msg['createdAt'],
           'isMe': msg['senderId'] == myUserId,
           'senderName': sender['name'] ?? 'Unknown',
+          'edited': editedAt is String && editedAt.isNotEmpty,
           'type': contentData['type'] ?? 'message',
           'reply': contentData['reply'] ?? {},
           'mentions': contentData['mentions'] ?? [],
-          'body': contentData['body'] ?? msg['content']?.toString() ?? '',
+          'body': contentData['body'] is String && (contentData['body'] as String).isNotEmpty
+              ? contentData['body']
+              : contentData['names'] is List && (contentData['names'] as List).isNotEmpty
+                  ? (contentData['names'] as List).first.toString()
+                  : contentData['files'] is List && (contentData['files'] as List).isNotEmpty
+                      ? '[文件]'
+                      : msg['content']?.toString() ?? '',
           'files': contentData['files'] ?? [],
           'mimes': contentData['mimes'] ?? [],
           'names': contentData['names'] ?? [],
@@ -1196,25 +1227,23 @@ String get _deviceType {
       );
     } else if (_showRegister) {
       return RegisterPage(
-        onRegister: (name, password) async {
+        onRegister: (name, password, onDone) async {
           try {
-            final response = await http.post(
-              Uri.parse('$serverUrl/api/auth/register'),
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode({'name': name, 'password': password}),
-            );
-
-            if (response.statusCode == 201) {
-              // 注册成功，自动登录
-              final loginResponse = await http.post(
-                Uri.parse('$serverUrl/api/auth/login'),
+              final response = await http.post(
+                Uri.parse('$serverUrl/api/auth/register'),
                 headers: {'Content-Type': 'application/json'},
                 body: jsonEncode({'name': name, 'password': password}),
-              );
+              ).timeout(const Duration(seconds: 15));
+
+              if (response.statusCode == 201) {
+                final loginResponse = await http.post(
+                  Uri.parse('$serverUrl/api/auth/login'),
+                  headers: {'Content-Type': 'application/json'},
+                  body: jsonEncode({'name': name, 'password': password}),
+                ).timeout(const Duration(seconds: 15));
 
               if (loginResponse.statusCode == 200) {
                 final resp = jsonDecode(loginResponse.body);
-                // 后端返回 {success: true, data: {id, name, token, friendCode}}
                 final user = resp['success'] == true ? resp['data'] : resp;
                 if (mounted) {
                   setState(() {
@@ -1236,6 +1265,8 @@ String get _deviceType {
                 SnackBar(content: Text('注册异常: $e')),
               );
             }
+          } finally {
+            onDone();
           }
         },
         onBackToLogin: () {
@@ -1338,7 +1369,7 @@ String get _deviceType {
                     ),
                     Expanded(
                       child: currentChatId.isEmpty
-                          ? Center(child: Text('请选择聊天'))
+                          ? const Center(child: Text('请选择聊天'))
                           : ChatPage(
                               key: _chatPageKey,
                               chatId: currentChatId,
@@ -1398,7 +1429,7 @@ String get _deviceType {
                           'Authorization': 'Bearer $myToken',
                         },
                         body: jsonEncode(data),
-                      );
+                      ).timeout(const Duration(seconds: 15));
 
                       if (response.statusCode == 200) {
                         final raw = jsonDecode(response.body);
@@ -1408,6 +1439,8 @@ String get _deviceType {
                           myBio = result['bio'] ?? myBio;
                           myAvatar = result['avatar'] ?? myAvatar;
                         });
+                        final cs = Provider.of<ChatState>(context, listen: false);
+                        cs.myUserName = myUserName;
                         callback(true, result);
                       } else {
                         callback(false, null);
@@ -1453,7 +1486,7 @@ String get _deviceType {
                     'Authorization': 'Bearer $myToken',
                   },
                   body: jsonEncode(data),
-                );
+                ).timeout(const Duration(seconds: 15));
 
                 if (response.statusCode == 200) {
                   final raw = jsonDecode(response.body);
@@ -1463,6 +1496,8 @@ String get _deviceType {
                     myBio = result['bio'] ?? myBio;
                     myAvatar = result['avatar'] ?? myAvatar;
                   });
+                  final cs = Provider.of<ChatState>(context, listen: false);
+                  cs.myUserName = myUserName;
                   callback(true, result);
                 } else {
                   callback(false, null);
@@ -1686,7 +1721,7 @@ String get _deviceType {
             style: TextButton.styleFrom(
               foregroundColor: AppColors.onSurfaceVariant(context),
             ),
-            child: Text('取消'),
+            child: const Text('取消'),
           ),
           TextButton(
             onPressed: () async {
@@ -1701,8 +1736,7 @@ String get _deviceType {
                     'Authorization': 'Bearer $myToken',
                   },
                   body: jsonEncode({'friendCode': friendCode}),
-                );
-
+                ).timeout(const Duration(seconds: 15));
                 if (mounted) Navigator.pop(context);
                 if (response.statusCode == 200) {
                   print('🏠 [MainWindow] 好友请求已发送');
@@ -1729,11 +1763,11 @@ String get _deviceType {
                 }
               }
             },
-            child: Text('发送请求'),
             style: TextButton.styleFrom(
               foregroundColor: AppColors.primary(context),
               backgroundColor: AppColors.surfaceVariant(context),
             ),
+            child: const Text('发送请求'),
           ),
         ],
       ),
@@ -1817,14 +1851,14 @@ String get _deviceType {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              icon: Icon(Icons.check_circle, color: Colors.green),
+                              icon: const Icon(Icons.check_circle, color: Colors.green),
                               onPressed: () {
                                 _acceptFriendRequest(req['id']);
                                 setDialogState(() {});
                               },
                             ),
                             IconButton(
-                              icon: Icon(Icons.cancel, color: Colors.red),
+                              icon: const Icon(Icons.cancel, color: Colors.red),
                               onPressed: () {
                                 _rejectFriendRequest(req['id']);
                                 setDialogState(() {});
@@ -1880,7 +1914,7 @@ String get _deviceType {
             style: TextButton.styleFrom(
               foregroundColor: AppColors.onSurfaceVariant(context),
             ),
-            child: Text('取消'),
+            child: const Text('取消'),
           ),
           TextButton(
             onPressed: () async {
@@ -1895,8 +1929,7 @@ String get _deviceType {
                     'Authorization': 'Bearer $myToken',
                   },
                   body: jsonEncode({'groupCode': groupCode}),
-                );
-
+                ).timeout(const Duration(seconds: 15));
                 if (response.statusCode == 200) {
                   print('🏠 [MainWindow] 加入群组成功');
                   if (mounted) Navigator.pop(context);
@@ -1917,11 +1950,11 @@ String get _deviceType {
                 );
               }
             },
-            child: Text('加入'),
             style: TextButton.styleFrom(
               foregroundColor: AppColors.primary(context),
               backgroundColor: AppColors.surfaceVariant(context),
             ),
+            child: const Text('加入'),
           ),
         ],
       ),
@@ -1950,8 +1983,7 @@ String get _deviceType {
                 'name': name,
                 'memberIds': memberIds,
               }),
-            );
-
+            ).timeout(const Duration(seconds: 15));
             print('🏠 [MainWindow] 创建群组响应状态: ${response.statusCode}');
             print('🏠 [MainWindow] 创建群组响应内容: ${response.body}');
 
@@ -2078,7 +2110,7 @@ String get _deviceType {
                     'Authorization': 'Bearer $myToken',
                   },
                   body: jsonEncode({'targetUserId': targetUserId, 'role': newRole}),
-                );
+                ).timeout(const Duration(seconds: 15));
                 if (resp.statusCode != 200) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -2106,7 +2138,7 @@ String get _deviceType {
       final response = await http.get(
         Uri.parse('$serverUrl/api/groups/$currentChatId'),
         headers: {'Authorization': 'Bearer $myToken'},
-      );
+      ).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         final raw = jsonDecode(response.body);
@@ -2123,7 +2155,7 @@ String get _deviceType {
       final response = await http.get(
         Uri.parse('$serverUrl/api/groups/$currentChatId/members'),
         headers: {'Authorization': 'Bearer $myToken'},
-      );
+      ).timeout(const Duration(seconds: 15));
 
       if (response.statusCode == 200) {
         final raw = jsonDecode(response.body);
@@ -2153,7 +2185,7 @@ String get _deviceType {
           'Authorization': 'Bearer $myToken',
         },
         body: jsonEncode({'name': name}),
-      );
+      ).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
         setState(() { currentChatName = name; });
       }
@@ -2171,7 +2203,7 @@ String get _deviceType {
           'Authorization': 'Bearer $myToken',
         },
         body: jsonEncode({'announcement': announcement}),
-      );
+      ).timeout(const Duration(seconds: 15));
     } catch (e) {
       print('更新群公告失败: $e');
     }
@@ -2189,7 +2221,7 @@ String get _deviceType {
           'groupId': currentChatId,
           'targetUserId': userId,
         }),
-      );
+      ).timeout(const Duration(seconds: 15));
       // 刷新联系人列表
       _loadConversations();
     } catch (e) {
@@ -2206,7 +2238,7 @@ String get _deviceType {
           'Authorization': 'Bearer $myToken',
         },
         body: jsonEncode({'groupId': currentChatId}),
-      );
+      ).timeout(const Duration(seconds: 15));
       setState(() {
         currentChatId = '';
         currentChatName = '';
@@ -2225,7 +2257,7 @@ String get _deviceType {
       await http.delete(
         Uri.parse('$serverUrl/api/groups/$currentChatId'),
         headers: {'Authorization': 'Bearer $myToken'},
-      );
+      ).timeout(const Duration(seconds: 15));
       setState(() {
         currentChatId = '';
         currentChatName = '';
@@ -2311,7 +2343,7 @@ class _MoMoTalkSearchDelegate extends SearchDelegate<String> {
     if (query.trim().isEmpty) return [];
     try {
       final uri = Uri.parse('$serverUrl/api/search?type=$type&q=${Uri.encodeComponent(query.trim())}');
-      final response = await http.get(uri, headers: {'Authorization': 'Bearer $token'});
+      final response = await http.get(uri, headers: {'Authorization': 'Bearer $token'}).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
         final resp = jsonDecode(response.body);
         final data = resp is Map && resp.containsKey('data') ? resp['data'] : resp;
@@ -2379,7 +2411,7 @@ class _MoMoTalkSearchDelegate extends SearchDelegate<String> {
                 child: Text('群组', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary(context))),
               ),
               ...groups.map((g) => ListTile(
-                leading: CircleAvatar(child: const Text('👥')),
+                leading: const CircleAvatar(child: Text('👥')),
                 title: Text(g['name'] ?? ''),
                 subtitle: Text('码: ${g['groupCode'] ?? '?'}'),
               )),
@@ -2396,7 +2428,7 @@ class _MoMoTalkSearchDelegate extends SearchDelegate<String> {
                 return ListTile(
                   leading: CircleAvatar(child: Text(senderName[0])),
                   title: Text(m['content'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${senderName} · ${m['createdAt'] ?? ''}'),
+                  subtitle: Text('$senderName · ${m['createdAt'] ?? ''}'),
                   onTap: () {
                     close(context, '');
                     if (convId.isNotEmpty) {

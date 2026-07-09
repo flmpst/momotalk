@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -18,7 +17,7 @@ class ProfileEditPage extends StatefulWidget {
   final Function(Map<String, dynamic>, Function) updateProfile;
 
   const ProfileEditPage({
-    Key? key,
+    super.key,
     required this.myUserId,
     required this.myUserName,
     required this.myFriendCode,
@@ -27,7 +26,7 @@ class ProfileEditPage extends StatefulWidget {
     required this.serverUrl,
     required this.token,
     required this.updateProfile,
-  }) : super(key: key);
+  });
 
   @override
   State<ProfileEditPage> createState() => _ProfileEditPageState();
@@ -481,10 +480,10 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
                     onTap: () {
                       Clipboard.setData(ClipboardData(text: widget.myFriendCode));
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('已复制邀请码')),
+                        const SnackBar(content: Text('已复制邀请码')),
                       );
                     },
-                    child: Text(
+                    child: const Text(
                       '📋',
                       style: TextStyle(fontSize: 20),
                     ),

@@ -2,14 +2,14 @@ import '../theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
 class RegisterPage extends StatefulWidget {
-  final Function(String, String)? onRegister;
+  final Function(String, String, VoidCallback)? onRegister;
   final VoidCallback? onBackToLogin;
 
   const RegisterPage({
-    Key? key,
+    super.key,
     this.onRegister,
     this.onBackToLogin,
-  }) : super(key: key);
+  });
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -144,7 +144,9 @@ class _RegisterPageState extends State<RegisterPage> {
 
                           setState(() => _isLoading = true);
                           if (widget.onRegister != null) {
-                            widget.onRegister!(name, password);
+                            widget.onRegister!(name, password, () {
+                              if (mounted) setState(() => _isLoading = false);
+                            });
                           }
                         },
                   style: ElevatedButton.styleFrom(
