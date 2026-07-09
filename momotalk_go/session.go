@@ -47,12 +47,7 @@ func (h *WSHub) run() {
 			var updated []*SessionInfo
 			for _, es := range existing {
 				if es.Device == s.Device {
-					select {
-					case es.send <- wsEvent("disconnect", map[string]string{"reason": "session_replaced"}):
-					default:
-					}
-					closeSend(es.send)
-					es.conn.Close()
+					es.disconnectLocked()
 					continue
 				}
 				updated = append(updated, es)
@@ -176,6 +171,19 @@ func (h *WSHub) getUserSessions(userID string) []*SessionInfo {
 	return result
 }
 
+func (s *SessionInfo) disconnectLocked() {
+	payload, _ := json.Marshal(map[string]interface{}{
+		"event": "disconnect",
+		"data":  map[string]string{"reason": "session_replaced"},
+	})
+	select {
+	case s.send <- payload:
+	default:
+	}
+	closeSend(s.send)
+	s.conn.Close()
+}
+
 func (s *SessionInfo) Disconnect(reason string) {
 	payload, _ := json.Marshal(map[string]interface{}{
 		"event": "disconnect",
@@ -233,7 +241,7 @@ func (h *WSHub) kickSession(sessionID string) bool {
 	h.mu.Unlock()
 	if target != nil {
 		dbExecLog("UPDATE users SET token_version = COALESCE(token_version,0) + 1 WHERE id=?", targetUserID)
-		target.Disconnect("kicked")
+		target.disconnectLocked()
 		return true
 	}
 	return false

@@ -88,8 +88,20 @@ func handleGetTimeline(w http.ResponseWriter, r *http.Request) {
 	default:
 		if strings.HasPrefix(channel, "USER:") {
 			uid := strings.TrimPrefix(channel, "USER:")
-			whereClause = " WHERE p.user_id = ?"
-			args = append(args, uid)
+			if uid != userID {
+				var cnt int
+				db.QueryRow("SELECT COUNT(*) FROM contacts WHERE owner_id=? AND friend_id=?", userID, uid).Scan(&cnt)
+				if cnt == 0 {
+					whereClause = " WHERE p.user_id = ? AND p.channel = 'PUBLIC'"
+					args = append(args, uid)
+				} else {
+					whereClause = " WHERE p.user_id = ?"
+					args = append(args, uid)
+				}
+			} else {
+				whereClause = " WHERE p.user_id = ?"
+				args = append(args, uid)
+			}
 		} else if strings.HasPrefix(channel, "GROUP:") {
 			gid := strings.TrimPrefix(channel, "GROUP:")
 			whereClause = " WHERE p.channel = ?"
@@ -198,9 +210,13 @@ func handleLikePost(w http.ResponseWriter, r *http.Request) {
 		tx.Commit()
 
 		peer := getPeer(userID)
-		hub.broadcastAll(wsEvent("new_like", map[string]interface{}{
-			"postId": postID, "userId": userID, "userName": peer.Name,
-		}))
+		var postOwnerID string
+		db.QueryRow("SELECT user_id FROM posts WHERE id=?", postID).Scan(&postOwnerID)
+		if postOwnerID != userID {
+			hub.sendToUser(postOwnerID, wsEvent("new_like", map[string]interface{}{
+				"postId": postID, "userId": userID, "userName": peer.Name,
+			}))
+		}
 
 		jsonResponse(w, 200, map[string]bool{"liked": true})
 	}
@@ -240,7 +256,9 @@ func handlePostComments(w http.ResponseWriter, r *http.Request) {
 				"createdAt": time.Now().UTC().Format(time.RFC3339),
 			},
 		}
-		hub.broadcastAll(wsEvent("new_comment", commentPayload))
+		if postOwnerID != userID {
+			hub.sendToUser(postOwnerID, wsEvent("new_comment", commentPayload))
+		}
 
 		jsonResponse(w, 200, Comment{
 			ID: commentID, UserID: userID, UserName: peer.Name, Avatar: peer.Avatar,
@@ -283,10 +301,19 @@ func handleGetUserPosts(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, 400, "INVALID_PARAMS", "invalid path format")
 		return
 	}
+	userID := getUserID(r)
 	targetUserID := parts[0]
+	var channelFilter string
+	if targetUserID != userID {
+		var cnt int
+		db.QueryRow("SELECT COUNT(*) FROM contacts WHERE owner_id=? AND friend_id=?", userID, targetUserID).Scan(&cnt)
+		if cnt == 0 {
+			channelFilter = " AND p.channel = 'PUBLIC'"
+		}
+	}
 	rows, err := db.Query(`SELECT p.id, p.user_id, u.name, COALESCE(u.avatar,''), p.content, p.images,
 		COALESCE(p.video,''), p.channel, p.likes_count, p.comments_count, p.created_at
-		FROM posts p JOIN users u ON p.user_id = u.id WHERE p.user_id = ? ORDER BY p.created_at DESC LIMIT 20`, targetUserID)
+		FROM posts p JOIN users u ON p.user_id = u.id WHERE p.user_id = ?`+channelFilter+` ORDER BY p.created_at DESC LIMIT 20`, targetUserID)
 	if err != nil {
 		jsonResponse(w, 200, []interface{}{})
 		return

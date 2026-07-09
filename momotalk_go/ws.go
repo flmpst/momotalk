@@ -58,6 +58,11 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conn.SetReadLimit(maxWSMessageSize)
+	conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	conn.SetPongHandler(func(string) error {
+		conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+		return nil
+	})
 
 	userIP := r.RemoteAddr
 	if idx := strings.LastIndex(userIP, ":"); idx != -1 {
@@ -78,6 +83,7 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			conn.Close()
 		}()
 		for {
+			conn.SetReadDeadline(time.Now().Add(60 * time.Second))
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
 				break
@@ -114,6 +120,10 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				userID, _ := claims["userId"].(string)
+				if userID == "" {
+					conn.Close()
+					return
+				}
 				tokenVersion, _ := claims["tokenVersion"].(float64)
 				if tokenVersion > 0 {
 					var currentVersion int

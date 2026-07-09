@@ -59,7 +59,7 @@ func main() {
 	mux.HandleFunc("/api/system/capabilities", cors(logRequest(handleSystemCapabilities)))
 
 	authAPI := func(h http.HandlerFunc) http.HandlerFunc {
-		return cors(bodyLimit(logRequest(authenticate(h))))
+		return cors(bodyLimit(authenticate(logRequest(h))))
 	}
 
 	mux.HandleFunc("/api/auth/register", cors(bodyLimit(logRequest(rateLimit(handleRegister)))))
@@ -77,7 +77,6 @@ func main() {
 		}
 	}))
 
-	mux.HandleFunc("/api/friends/add", authAPI(handleAddFriend))
 	mux.HandleFunc("/api/friends/list", authAPI(handleFriendList))
 	mux.HandleFunc("/api/follow", authAPI(handleFollow))
 	mux.HandleFunc("/api/follow/", authAPI(handleUnfollow))

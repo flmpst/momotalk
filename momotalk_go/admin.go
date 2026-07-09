@@ -121,6 +121,13 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if parts[1] == "unban" {
+		db.Exec("UPDATE users SET banned=0, banned_until=NULL WHERE id=?", targetID)
+		log.Printf("[Admin] unbanned: user=%s by %s", targetID, userID)
+		jsonResponse(w, 200, map[string]interface{}{"userId": targetID, "banned": false})
+		return
+	}
+
 	var dur string
 	if r.Method == "PUT" {
 		var req struct {
@@ -131,13 +138,6 @@ func handleAdminBan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		dur = req.Duration
-	}
-
-	if parts[1] == "unban" {
-		db.Exec("UPDATE users SET banned=0, banned_until=NULL WHERE id=?", targetID)
-		log.Printf("[Admin] unbanned: user=%s by %s", targetID, userID)
-		jsonResponse(w, 200, map[string]interface{}{"userId": targetID, "banned": false})
-		return
 	}
 
 	isPermanent := dur == ""

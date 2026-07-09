@@ -36,6 +36,10 @@ func authenticate(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		userID, _ := claims["userId"].(string)
+		if userID == "" {
+			jsonError(w, 401, "INVALID_TOKEN", "token missing userId")
+			return
+		}
 		tokenVersion, _ := claims["tokenVersion"].(float64)
 		if tokenVersion > 0 {
 			var currentVersion int
@@ -62,7 +66,9 @@ func addCORSHeaders(w http.ResponseWriter, r *http.Request) bool {
 	}
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 	w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
-	w.Header().Set("Access-Control-Allow-Credentials", "true")
+	if corsOrigin != "" {
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+	}
 	if r.Method == "OPTIONS" {
 		w.WriteHeader(204)
 		return true
