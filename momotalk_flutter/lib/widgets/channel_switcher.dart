@@ -45,7 +45,6 @@ class ChannelSwitcher extends StatelessWidget {
 
   Widget _buildChannelItem(BuildContext context, String id, String name, String? avatar) {
     final isSelected = currentChannel == id;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GestureDetector(
       onTap: () => onChannelChanged(id),
