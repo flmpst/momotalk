@@ -14,19 +14,41 @@ import (
 
 var mimeExtMap = map[string]string{
 	"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
-	"image/webp": ".webp", "image/svg+xml": ".svg",
-	"video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm",
+	"image/webp": ".webp",
+	"video/mp4":  ".mp4", "video/quicktime": ".mov", "video/webm": ".webm",
 	"audio/mpeg": ".mp3", "audio/ogg": ".ogg", "audio/wav": ".wav",
 	"application/pdf": ".pdf", "application/zip": ".zip",
 }
 
+var safeUploadExts = map[string]bool{
+	".jpg": true, ".jpeg": true, ".png": true, ".gif": true, ".webp": true,
+	".mp4": true, ".mov": true, ".webm": true,
+	".mp3": true, ".ogg": true, ".wav": true, ".flac": true, ".m4a": true,
+	".pdf": true, ".zip": true, ".tar": true, ".gz": true, ".7z": true,
+	".txt": true, ".md": true, ".csv": true, ".json": true,
+	".doc": true, ".docx": true, ".xls": true, ".xlsx": true, ".ppt": true, ".pptx": true,
+}
+
 func mimeToExt(mime string) string {
-	return mimeExtMap[mime]
+	base := strings.ToLower(strings.TrimSpace(strings.Split(mime, ";")[0]))
+	return mimeExtMap[base]
+}
+
+func safeStorageExt(safeName, detectedMIME string) string {
+	ext := strings.ToLower(filepath.Ext(safeName))
+	if ext == "" {
+		ext = mimeToExt(detectedMIME)
+	}
+	if safeUploadExts[ext] {
+		return ext
+	}
+	return ".bin"
 }
 
 func sanitizeFilename(name string) string {
-	// 1. Strip directory components
-	s := filepath.Base(name)
+	// 1. Strip directory components (handle both POSIX and Windows separators)
+	s := strings.ReplaceAll(name, "\\", "/")
+	s = filepath.Base(s)
 
 	// 2. Strip leading/trailing whitespace and dots
 	s = strings.TrimFunc(s, func(r rune) bool {
@@ -72,8 +94,8 @@ func sanitizeFilename(name string) string {
 }
 
 func handleUpload(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadSize+(1<<20))
+	if err := r.ParseMultipartForm(maxUploadSize); err != nil {
 		jsonError(w, 400, "INVALID_UPLOAD", "failed to parse upload form")
 		return
 	}
@@ -84,25 +106,30 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	data, err := io.ReadAll(io.LimitReader(file, int64(maxUploadSize)))
+	data, err := io.ReadAll(io.LimitReader(file, int64(maxUploadSize)+1))
 	if err != nil {
 		jsonError(w, 500, "INTERNAL_ERROR", "failed to read file")
+		return
+	}
+	if len(data) > maxUploadSize {
+		jsonError(w, 413, "FILE_TOO_LARGE", "file exceeds 32MB limit")
 		return
 	}
 
 	hash := sha256.Sum256(data)
 	sha256hash := hex.EncodeToString(hash[:])
-	mime := handler.Header.Get("Content-Type")
-	if mime == "" || mime == "application/octet-stream" {
-		mime = http.DetectContentType(data)
+
+	detectedMIME := http.DetectContentType(data)
+	mimeType := detectedMIME
+	headerMIME := strings.ToLower(strings.TrimSpace(strings.Split(handler.Header.Get("Content-Type"), ";")[0]))
+	if strings.HasPrefix(detectedMIME, "application/octet-stream") && headerMIME != "" &&
+		headerMIME != "text/html" && headerMIME != "image/svg+xml" && headerMIME != "application/javascript" {
+		mimeType = headerMIME
 	}
 
 	// Sanitize filename against path traversal, control chars, etc.
 	safeName := sanitizeFilename(handler.Filename)
-	ext := filepath.Ext(safeName)
-	if ext == "" {
-		ext = mimeToExt(mime)
-	}
+	ext := safeStorageExt(safeName, mimeType)
 	filename := sha256hash + ext
 	url := "/uploads/" + filename
 
@@ -113,7 +140,7 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[Upload] dedup: name=%s sha256=%s url=%s", safeName, sha256hash, existingURL)
 		jsonResponse(w, 200, UploadResult{
 			URL: existingURL, Name: safeName,
-			MIME: mime,
+			MIME: mimeType,
 			Size: int64(len(data)), SHA256: sha256hash,
 		})
 		return
@@ -131,17 +158,17 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	log.Printf("[Upload] file: name=%s size=%d mime=%s sha256=%s", safeName, len(data), mime, sha256hash)
+	log.Printf("[Upload] file: name=%s size=%d mime=%s sha256=%s", safeName, len(data), mimeType, sha256hash)
 
 	_, err = db.Exec("INSERT INTO file_hashes (sha256, url, name, mime, size) VALUES (?, ?, ?, ?, ?)",
-		sha256hash, url, safeName, mime, int64(len(data)))
+		sha256hash, url, safeName, mimeType, int64(len(data)))
 	if err != nil {
 		log.Printf("[Upload] failed to record file hash: %v", err)
 	}
 
 	jsonResponse(w, 200, UploadResult{
 		URL: url, Name: safeName,
-		MIME: mime,
+		MIME: mimeType,
 		Size: int64(len(data)), SHA256: sha256hash,
 	})
 }

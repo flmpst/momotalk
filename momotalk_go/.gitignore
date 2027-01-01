@@ -1,7 +1,9 @@
 # Build outputs
+momotalk
 momotalk_server
 test_client
 *.exe
+*.linux
 
 # Database
 *.db

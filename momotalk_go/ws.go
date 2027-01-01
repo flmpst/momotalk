@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
 )
 
@@ -51,10 +50,14 @@ const (
 	wsPingPeriod        = 30 * time.Second
 	wsWriteWait         = 10 * time.Second
 )
-var upgrader = websocket.Upgrader{CheckOrigin: checkWebSocketOrigin}
+
+var upgrader = websocket.Upgrader{
+	ReadBufferSize:  4096,
+	WriteBufferSize: 4096,
+	CheckOrigin:     checkWebSocketOrigin,
+}
 
 func handleWebSocket(w http.ResponseWriter, r *http.Request) {
-	upgrader.ReadBufferSize = 4096
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("[WS] upgrade error: %v", err)
@@ -86,7 +89,11 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			conn.Close()
 		}()
 		for {
-			conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+			if session.UserID == "" {
+				conn.SetReadDeadline(time.Now().Add(15 * time.Second))
+			} else {
+				conn.SetReadDeadline(time.Now().Add(wsPongWait))
+			}
 			_, msg, err := conn.ReadMessage()
 			if err != nil {
 				break
@@ -103,6 +110,10 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 			if eventdata == nil {
 				eventdata = map[string]interface{}{}
 			}
+			if event != "auth" && session.UserID == "" {
+				conn.Close()
+				return
+			}
 			switch event {
 			case "auth":
 				tokenStr, _ := eventdata["token"].(string)
@@ -110,36 +121,17 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				if device == "" {
 					device = "unknown"
 				}
-				token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
-					return jwtSecret, nil
-				})
-				if err != nil || !token.Valid {
-					conn.Close()
-					return
-				}
-				claims, ok := token.Claims.(jwt.MapClaims)
-				if !ok {
-					conn.Close()
-					return
-				}
-				userID, _ := claims["userId"].(string)
-				if userID == "" {
-					conn.Close()
-					return
-				}
-				tokenVersion, _ := claims["tokenVersion"].(float64)
-				if tokenVersion > 0 {
-					var currentVersion int
-					db.QueryRow("SELECT COALESCE(token_version,0) FROM users WHERE id=?", userID).Scan(&currentVersion)
-					if int(tokenVersion) != currentVersion {
+				userID, errCode, _ := parseAndVerifyToken(tokenStr)
+				if errCode != "" {
+					if errCode == "TOKEN_REVOKED" {
 						select {
 						case session.send <- wsEvent("error", map[string]string{"reason": "token revoked"}):
 						default:
 						}
 						time.Sleep(100 * time.Millisecond)
-						conn.Close()
-						return
 					}
+					conn.Close()
+					return
 				}
 
 				if banned, until := isBanned(userID); banned {
@@ -148,9 +140,9 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
 						reason += " until " + until
 					}
 					select {
-				case session.send <- wsEvent("error", map[string]string{"reason": reason}):
-				default:
-				}
+					case session.send <- wsEvent("error", map[string]string{"reason": reason}):
+					default:
+					}
 					time.Sleep(500 * time.Millisecond)
 					conn.Close()
 					return

@@ -25,7 +25,7 @@ Item {
     property var localMessages: {}
 
     function createXHR() {
-        var xhr = createXHR();
+        var xhr = new XMLHttpRequest();
         xhr.timeout = 15000;
         return xhr;
     }
@@ -417,7 +417,7 @@ Item {
     // 接受好友请求
     function acceptFriendRequest(requestId, callback) {
         var xhr = createXHR();
-        xhr.open("POST", window.serverUrl + "/api/messages");
+        xhr.open("POST", window.serverUrl + "/api/friends/accept");
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Authorization", "Bearer " + window.myToken);
         xhr.onreadystatechange = function() {

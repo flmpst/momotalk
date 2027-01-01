@@ -2,8 +2,13 @@ package main
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"log"
+	"mime"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +20,42 @@ type contextKey string
 
 const userKey contextKey = "user"
 
+func parseAndVerifyToken(tokenStr string) (userID string, errCode string, errMsg string) {
+	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
+		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
+		}
+		return jwtSecret, nil
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
+	if err != nil || !token.Valid {
+		return "", "INVALID_TOKEN", "token expired or invalid"
+	}
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		return "", "INVALID_TOKEN", "invalid token claims"
+	}
+	userID, _ = claims["userId"].(string)
+	if userID == "" {
+		return "", "INVALID_TOKEN", "token missing userId"
+	}
+	tokenVersion, hasVersion := claims["tokenVersion"].(float64)
+	if !hasVersion {
+		return "", "INVALID_TOKEN", "token missing tokenVersion"
+	}
+	var currentVersion int
+	err = db.QueryRow("SELECT COALESCE(token_version,0) FROM users WHERE id=?", userID).Scan(&currentVersion)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return "", "INVALID_TOKEN", "user not found"
+		}
+		return "", "INTERNAL_ERROR", "failed to verify token"
+	}
+	if int(tokenVersion) != currentVersion {
+		return "", "TOKEN_REVOKED", "token has been revoked"
+	}
+	return userID, "", ""
+}
+
 func authenticate(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		authHeader := r.Header.Get("Authorization")
@@ -23,31 +64,14 @@ func authenticate(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		tokenStr := strings.TrimPrefix(authHeader, "Bearer ")
-		token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
-			return jwtSecret, nil
-		})
-		if err != nil || !token.Valid {
-			jsonError(w, 401, "INVALID_TOKEN", "token expired or invalid")
-			return
-		}
-		claims, ok := token.Claims.(jwt.MapClaims)
-		if !ok {
-			jsonError(w, 401, "INVALID_TOKEN", "invalid token claims")
-			return
-		}
-		userID, _ := claims["userId"].(string)
-		if userID == "" {
-			jsonError(w, 401, "INVALID_TOKEN", "token missing userId")
-			return
-		}
-		tokenVersion, _ := claims["tokenVersion"].(float64)
-		if tokenVersion > 0 {
-			var currentVersion int
-			db.QueryRow("SELECT COALESCE(token_version,0) FROM users WHERE id=?", userID).Scan(&currentVersion)
-			if int(tokenVersion) != currentVersion {
-				jsonError(w, 401, "TOKEN_REVOKED", "token has been revoked")
-				return
+		userID, errCode, errMsg := parseAndVerifyToken(tokenStr)
+		if errCode != "" {
+			status := 401
+			if errCode == "INTERNAL_ERROR" {
+				status = 500
 			}
+			jsonError(w, status, errCode, errMsg)
+			return
 		}
 		ctx := context.WithValue(r.Context(), userKey, userID)
 		next(w, r.WithContext(ctx))
@@ -91,6 +115,50 @@ func corsHandler(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+func isSafeInlineMIME(contentType string) bool {
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	switch ct {
+	case "image/jpeg", "image/png", "image/gif", "image/webp":
+		return true
+	}
+	return strings.HasPrefix(ct, "video/") || strings.HasPrefix(ct, "audio/")
+}
+
+func serveUploads(dir string) http.Handler {
+	absDir, _ := filepath.Abs(dir)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		cleanRel := filepath.Clean("/" + r.URL.Path)
+		if cleanRel == "/" || strings.Contains(cleanRel, "..") {
+			http.NotFound(w, r)
+			return
+		}
+		fullPath := filepath.Join(absDir, strings.TrimPrefix(cleanRel, "/"))
+		if !strings.HasPrefix(fullPath, absDir+string(filepath.Separator)) {
+			http.NotFound(w, r)
+			return
+		}
+		info, err := os.Stat(fullPath)
+		if err != nil || info.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+
+		ext := strings.ToLower(filepath.Ext(fullPath))
+		ct := mime.TypeByExtension(ext)
+		if !isSafeInlineMIME(ct) {
+			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(fullPath)))
+		}
+		http.ServeFile(w, r, fullPath)
 	})
 }
 
@@ -188,7 +256,10 @@ func (rl *rateLimiter) allow(key string) bool {
 	return false
 }
 
-var authLimiter = newRateLimiter(5, 10)
+var (
+	authLimiter = newRateLimiter(5, 10)
+	apiLimiter  = newRateLimiter(30, 60)
+)
 
 func bodyLimit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -199,14 +270,32 @@ func bodyLimit(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func clientIP(r *http.Request) string {
+	ip := r.RemoteAddr
+	if idx := strings.LastIndex(ip, ":"); idx != -1 {
+		ip = ip[:idx]
+	}
+	return ip
+}
+
 func rateLimit(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ip := r.RemoteAddr
-		if idx := strings.LastIndex(ip, ":"); idx != -1 {
-			ip = ip[:idx]
-		}
-		key := ip + ":" + r.URL.Path
+		key := clientIP(r) + ":" + r.URL.Path
 		if !authLimiter.allow(key) {
+			jsonError(w, 429, "RATE_LIMITED", "too many requests, try again later")
+			return
+		}
+		next(w, r)
+	}
+}
+
+func apiRateLimit(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := getUserID(r)
+		if key == "" {
+			key = clientIP(r)
+		}
+		if !apiLimiter.allow(key) {
 			jsonError(w, 429, "RATE_LIMITED", "too many requests, try again later")
 			return
 		}

@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  go-backend:
+    name: Go Backend (vet, test, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: momotalk_go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: momotalk_go/go.mod
+          cache-dependency-path: momotalk_go/go.sum
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race -v ./...
+      - name: Build
+        run: go build -o momotalk_server .
+
+  flutter-client:
+    name: Flutter Client (analyze)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: momotalk_flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Pub get
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos

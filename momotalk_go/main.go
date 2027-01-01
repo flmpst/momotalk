@@ -59,7 +59,7 @@ func main() {
 	mux.HandleFunc("/api/system/capabilities", cors(logRequest(handleSystemCapabilities)))
 
 	authAPI := func(h http.HandlerFunc) http.HandlerFunc {
-		return cors(bodyLimit(authenticate(logRequest(h))))
+		return cors(bodyLimit(authenticate(apiRateLimit(logRequest(h)))))
 	}
 
 	mux.HandleFunc("/api/auth/register", cors(bodyLimit(logRequest(rateLimit(handleRegister)))))
@@ -136,8 +136,8 @@ func main() {
 		}
 	}))
 
-	mux.HandleFunc("/api/upload", cors(logRequest(authenticate(handleUpload))))
-	mux.Handle("/uploads/", corsHandler(http.StripPrefix("/uploads/", http.FileServer(http.Dir("uploads")))))
+	mux.HandleFunc("/api/upload", cors(authenticate(apiRateLimit(logRequest(handleUpload)))))
+	mux.Handle("/uploads/", corsHandler(http.StripPrefix("/uploads/", serveUploads("uploads"))))
 
 	mux.HandleFunc("/api/posts", authAPI(handleCreatePost))
 	mux.HandleFunc("/api/timeline", authAPI(handleGetTimeline))
@@ -189,9 +189,10 @@ func main() {
 		Addr:              "0.0.0.0:" + port,
 		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      10 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 
 	tlsCert := os.Getenv("TLS_CERT")
